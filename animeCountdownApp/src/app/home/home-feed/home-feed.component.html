@@ -15,7 +15,7 @@
 }
 
 <ng-template #scheduleBar>
-  @if (signedIn()) {
+  @if (canPickView()) {
   <div class="schedule-bar">
     <h2 class="schedule-title">{{ view() === 'mine' ? 'My Schedule' : 'All shows this week' }}</h2>
     <div class="schedule-controls">

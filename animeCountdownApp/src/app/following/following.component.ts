@@ -6,12 +6,14 @@ import { MediaSkeletonComponent } from '../home/shared-home/media-skeleton/media
 import { ContinueWatchingComponent } from '../shared-components/continue-watching/continue-watching.component';
 import { AniListPanelComponent } from './anilist-panel/anilist-panel.component';
 import { SeoService } from '../seo/seo.service';
+import { MatDialog } from '@angular/material/dialog';
+import { SignInComponent } from '../header/sign-in/sign-in.component';
 import { MyServicesService } from '../services/my-services.service';
 import { MyServicesToggleComponent } from '../shared-components/my-services-toggle/my-services-toggle.component';
 
 type RenderPriority = 'high' | 'medium' | 'low';
 
-/** The shows the signed-in user follows (formerly "Favorites"). */
+/** The shows the viewer follows (formerly "Favorites"); for signed-out visitors, the ones saved in their browser. */
 @Component({
   selector: 'app-following',
   imports: [ShowComponent, MediaSkeletonComponent, ContinueWatchingComponent, AniListPanelComponent, RouterLink, MyServicesToggleComponent],
@@ -30,6 +32,11 @@ export class FollowingComponent {
 
   protected following = inject(FollowingService);
   protected myServices = inject(MyServicesService);
+  private dialog = inject(MatDialog);
+
+  signIn(): void {
+    this.dialog.open(SignInComponent, { panelClass: 'sign-in-panel' });
+  }
 
   // Next to air first; finished and unscheduled shows last
   protected media = computed(() =>

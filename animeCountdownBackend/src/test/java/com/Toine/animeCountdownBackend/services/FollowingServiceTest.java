@@ -1,6 +1,7 @@
 package com.Toine.animeCountdownBackend.services;
 
 import com.Toine.animeCountdownBackend.dto.FollowView;
+import com.Toine.animeCountdownBackend.dto.GuestFollowsRequest;
 import com.Toine.animeCountdownBackend.models.postgreEntities.FavoriteMediaEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.MediaEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.MediaInfoEntity;
@@ -19,6 +20,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 class FollowingServiceTest {
@@ -26,14 +28,16 @@ class FollowingServiceTest {
     private static final long ME = 1L;
 
     private FavoriteMediaRepository favorites;
+    private MediaRepository media;
     private MediaInfoRepository mediaInfo;
     private FollowingService service;
 
     @BeforeEach
     void setUp() {
         favorites = mock(FavoriteMediaRepository.class);
+        media = mock(MediaRepository.class);
         mediaInfo = mock(MediaInfoRepository.class);
-        service = new FollowingService(favorites, mock(MediaRepository.class), mediaInfo,
+        service = new FollowingService(favorites, media, mediaInfo,
                 mock(UserRepository.class), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -111,6 +115,89 @@ class FollowingServiceTest {
 
         assertEquals(List.of(20L), wednesdayNy);
         assertEquals(List.of(20L, 21L), thursdayUtc);
+    }
+
+    // Guest follows: views built from the browser's list, never saved
+
+    @Test
+    void guestViewsDropUnknownShowsAndClampProgress() {
+        MediaEntity airing = follow(10L, "RELEASING", 7, NOW.plusSeconds(3600), 0).getMedia();
+        when(media.findAllById(List.of(10L, 99L))).thenReturn(List.of(airing));
+
+        List<FollowView> views = service.guestViews(List.of(entry(10L, 9, null), entry(99L, 1, null)));
+
+        assertEquals(List.of(10L), ids(views));
+        assertEquals(6, views.get(0).watchedEpisode()); // only 6 have aired
+        assertEquals(0, views.get(0).behind());
+        verifyNoInteractions(favorites);
+    }
+
+    @Test
+    void guestViewsKeepTheGuestsAddedDate() {
+        Instant added = Instant.parse("2026-11-01T00:00:00Z");
+        MediaEntity airing = follow(10L, "RELEASING", 7, NOW.plusSeconds(3600), 0).getMedia();
+        when(media.findAllById(List.of(10L))).thenReturn(List.of(airing));
+
+        assertEquals(added, service.guestViews(List.of(entry(10L, 2, added))).get(0).addedDate());
+    }
+
+    @Test
+    void guestScheduleUsesTheSameDayWindowsAsMySchedule() {
+        MediaEntity lateWednesdayNy = follow(20L, "RELEASING", 3, Instant.parse("2026-11-12T02:00:00Z"), 0).getMedia();
+        MediaEntity thursday = follow(21L, "RELEASING", 5, Instant.parse("2026-11-12T18:00:00Z"), 0).getMedia();
+        when(media.findAllById(List.of(21L, 20L))).thenReturn(List.of(thursday, lateWednesdayNy));
+        List<GuestFollowsRequest.Entry> guest = List.of(entry(21L, 0, null), entry(20L, 0, null));
+
+        assertEquals(List.of(20L), ids(service.guestAiringOn(guest, DayOfWeek.WEDNESDAY, ZoneId.of("America/New_York"))));
+        assertEquals(List.of(20L, 21L), ids(service.guestAiringOn(guest, DayOfWeek.THURSDAY, ZoneOffset.UTC)));
+    }
+
+    // Import: guest follows move into the account on sign-in
+
+    @Test
+    void importCreatesMissingFollowsWithTheGuestsAddedDateAndProgress() {
+        Instant added = Instant.parse("2026-11-01T00:00:00Z");
+        MediaEntity airing = follow(10L, "RELEASING", 7, NOW.plusSeconds(3600), 0).getMedia();
+        when(media.findAllById(List.of(10L))).thenReturn(List.of(airing));
+        when(favorites.findFollows(ME, List.of(10L))).thenReturn(List.of());
+
+        service.importFollows(ME, List.of(entry(10L, 4, added)));
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<FavoriteMediaEntity>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(favorites).saveAll(saved.capture());
+        FavoriteMediaEntity created = saved.getValue().get(0);
+        assertEquals(10L, created.getMedia().getId());
+        assertEquals(4, created.getWatchedEpisode());
+        assertEquals(added, created.getAddedDate());
+    }
+
+    @Test
+    void importKeepsTheHigherProgress() {
+        FavoriteMediaEntity aheadInAccount = follow(10L, "RELEASING", 7, NOW.plusSeconds(3600), 5);
+        FavoriteMediaEntity aheadAsGuest = follow(11L, "RELEASING", 7, NOW.plusSeconds(3600), 2);
+        when(media.findAllById(List.of(10L, 11L))).thenReturn(List.of(aheadInAccount.getMedia(), aheadAsGuest.getMedia()));
+        when(favorites.findFollows(ME, List.of(10L, 11L))).thenReturn(List.of(aheadInAccount, aheadAsGuest));
+
+        service.importFollows(ME, List.of(entry(10L, 3, null), entry(11L, 4, null)));
+
+        assertEquals(5, aheadInAccount.getWatchedEpisode());
+        assertEquals(4, aheadAsGuest.getWatchedEpisode());
+        assertEquals(NOW, aheadAsGuest.getProgressUpdatedAt());
+    }
+
+    @Test
+    void importIgnoresUnknownShows() {
+        when(media.findAllById(List.of(99L))).thenReturn(List.of());
+        when(favorites.findFollows(ME, List.of())).thenReturn(List.of());
+
+        service.importFollows(ME, List.of(entry(99L, 1, null)));
+
+        verify(favorites, never()).saveAll(argThat(list -> list.iterator().hasNext()));
+    }
+
+    private static GuestFollowsRequest.Entry entry(long mediaId, int watched, Instant added) {
+        return new GuestFollowsRequest.Entry(mediaId, watched, added);
     }
 
     private static List<Long> ids(List<FollowView> views) {
