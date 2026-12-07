@@ -3,7 +3,14 @@
   <div class="gradient-bar"></div>
 </div>
 
+@if (following.isGuest()) {
+<div class="guest-nudge">
+  <p>Your shows are saved in this browser. Sign in to get notified and keep your shows on every device.</p>
+  <button type="button" class="empty-cta" (click)="signIn()">Sign in</button>
+</div>
+} @else {
 <app-anilist-panel />
+}
 <app-continue-watching />
 
 @if (following.loadError()) {

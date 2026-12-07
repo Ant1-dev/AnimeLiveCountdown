@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { AuthService } from '../../auth/auth.service';
 import { FollowingService } from '../../services/following.service';
+import { GUEST_LIMIT_MESSAGE } from '../../services/guest-follows.store';
 
-/** Follow / Unfollow and episode progress on a show's page. Signed-in users only. */
+/** Follow / Unfollow and episode progress on a show's page. Signed-out visitors' follows stay in their browser. */
 @Component({
   selector: 'app-follow-controls',
   templateUrl: './follow-controls.component.html',
@@ -15,7 +15,6 @@ export class FollowControlsComponent {
   mediaId = input.required<number>();
 
   private following = inject(FollowingService);
-  protected user = inject(AuthService).user;
 
   protected follow = computed(() => this.following.get(this.mediaId()));
   protected busy = signal(false);
@@ -30,7 +29,9 @@ export class FollowControlsComponent {
   toggleFollow(): void {
     const id = this.mediaId();
     this.run(this.follow() ? this.following.unfollow(id) : this.following.follow(id), (e) =>
-      e.status === 404 ? "This show can't be followed yet. Try again after it appears in the schedule." : null
+      e.status === 404 ? "This show can't be followed yet. Try again after it appears in the schedule."
+        : e.status === 409 && this.following.isGuest() ? GUEST_LIMIT_MESSAGE
+        : null
     );
   }
 

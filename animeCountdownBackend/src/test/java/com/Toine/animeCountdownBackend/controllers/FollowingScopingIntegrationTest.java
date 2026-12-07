@@ -130,6 +130,38 @@ class FollowingScopingIntegrationTest {
     }
 
     @Test
+    void guestFollowsMoveIntoTheSigningInUsersAccountOnly() throws Exception {
+        // Alice is at episode 1 of A in her account; as a guest she watched 3 of A and followed B
+        mvc.perform(post("/api/auth/following/import")
+                        .header("Authorization", bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"follows\": [{\"mediaId\": " + SHOW_A + ", \"watchedEpisode\": 3},"
+                                + " {\"mediaId\": " + SHOW_B + ", \"watchedEpisode\": 1}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        assertEquals(3, favorites.findFollow(alice.getId(), SHOW_A).orElseThrow().getWatchedEpisode());
+        assertEquals(1, favorites.findFollow(alice.getId(), SHOW_B).orElseThrow().getWatchedEpisode());
+        assertEquals(2, favorites.findFollow(bob.getId(), SHOW_B).orElseThrow().getWatchedEpisode());
+        assertEquals(1, favorites.findFollowsWithMedia(bob.getId()).size());
+    }
+
+    @Test
+    void guestViewsNeedNoSignInAndSaveNothing() throws Exception {
+        mvc.perform(post("/api/following/guest")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"follows\": [{\"mediaId\": " + SHOW_B + ", \"watchedEpisode\": 2}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].media.id").value(SHOW_B))
+                .andExpect(jsonPath("$[0].behind").value(6));
+
+        assertEquals(1, favorites.findFollowsWithMedia(bob.getId()).size());
+        mvc.perform(post("/api/auth/following/import")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"follows\": []}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void myScheduleOnlyHasYourShows() throws Exception {
         String day = Instant.now().plus(1, ChronoUnit.HOURS).atZone(java.time.ZoneOffset.UTC).getDayOfWeek().toString();
 

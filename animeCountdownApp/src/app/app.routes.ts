@@ -25,10 +25,10 @@ export const routes: Routes = [
         path: 'most-hyped',
         loadComponent: () => import('./most-hyped-page/most-hyped-page.component').then(m => m.MostHypedPageComponent)
     },
+    // Open to everyone: signed-out visitors' follows are kept in their browser
     {
         path: 'following',
-        loadComponent: () => import('./following/following.component').then(m => m.FollowingComponent),
-        canActivate: [authGuard]
+        loadComponent: () => import('./following/following.component').then(m => m.FollowingComponent)
     },
     {
         path: 'privacy',

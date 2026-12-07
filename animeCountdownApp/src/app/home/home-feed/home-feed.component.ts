@@ -9,13 +9,14 @@ import { MediaSkeletonComponent } from '../shared-home/media-skeleton/media-skel
 import { SeasonPopComponent } from '../weekly-schedule/season-pop/season-pop.component';
 import { ContinueWatchingComponent } from '../../shared-components/continue-watching/continue-watching.component';
 import { MostHypedComponent } from '../most-hyped/most-hyped.component';
-import { AuthService, readSessionHint } from '../../auth/auth.service';
+import { AuthService } from '../../auth/auth.service';
+import { FollowingService } from '../../services/following.service';
 
 export type ScheduleView = 'mine' | 'all';
 const VIEW_STORAGE_KEY = 'alc.scheduleView';
 
 /**
- * The home page body: "All shows" for everyone, or "My Schedule" for signed-in visitors.
+ * The home page body: "All shows" for everyone, or "My Schedule" for signed-in visitors who pick it.
  *
  * The server never knows who is signed in, so it always renders "All shows" (what crawlers see).
  * Signed-out visitors hydrate that HTML as-is. For a returning signed-in visitor the browser picks a
@@ -34,23 +35,33 @@ export class HomeFeedComponent {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
 
+  private following = inject(FollowingService);
+
   protected signedIn = this.auth.isAuthenticated;
-  private checked = toSignal(this.auth.whenSessionChecked().pipe(map(() => true)), { initialValue: false });
-  // Returning signed-in visitors wait for the session restore (so "All shows" doesn't flash before
-  // "My Schedule"); everyone else gets "All shows" straight away, matching the server-rendered page
-  // (no skeleton swap, no layout shift).
-  private hadSession = readSessionHint();
-  protected sessionChecked = computed(() => this.checked() || !this.hadSession);
+  /** Signed in, or a guest who follows at least one show (kept in their browser). */
+  protected canPickView = computed(() => this.signedIn() || this.following.hasFollows());
   private viewParam = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('view'))), {
     initialValue: null,
   });
-
-  /** Signed in: My Schedule unless the URL or a saved choice says All shows. Signed out: All shows. */
-  protected view = computed<ScheduleView>(() => {
-    if (!this.signedIn()) return 'all';
+  /** The view the visitor asked for: the URL first, then their saved choice. Null means the default. */
+  private requestedView = computed<ScheduleView | null>(() => {
     const param = this.viewParam();
-    if (param === 'mine' || param === 'all') return param;
-    return readSavedView() ?? 'mine';
+    return param === 'mine' || param === 'all' ? param : readSavedView();
+  });
+  // Only a visitor who chose "My shows" waits for their follows to load (so "All shows" doesn't flash
+  // before it); everyone else gets "All shows" straight away, matching the server-rendered page (no
+  // skeleton swap, no layout shift).
+  protected sessionChecked = computed(
+    () => this.requestedView() !== 'mine' || this.following.loaded() || this.following.loadError()
+  );
+
+  /**
+   * All shows by default, so nobody lands on an empty "My shows". Visitors who pick "My shows" keep
+   * it (saved in the browser and carried in the URL) while they have shows to put in it.
+   */
+  protected view = computed<ScheduleView>(() => {
+    if (!this.canPickView()) return 'all';
+    return this.requestedView() ?? 'all';
   });
 
   setView(view: ScheduleView): void {

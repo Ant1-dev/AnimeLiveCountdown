@@ -2,6 +2,7 @@ package com.Toine.animeCountdownBackend.services;
 
 import com.Toine.animeCountdownBackend.anilist.AniListSyncService;
 import com.Toine.animeCountdownBackend.dto.FollowView;
+import com.Toine.animeCountdownBackend.dto.GuestFollowsRequest;
 import com.Toine.animeCountdownBackend.models.postgreEntities.FavoriteMediaEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.MediaEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.MediaInfoEntity;
@@ -133,10 +134,84 @@ public class FollowingService {
      */
     @Transactional(readOnly = true)
     public List<FollowView> airingOn(long userId, DayOfWeek day, ZoneId zone) {
+        return airingOn(favoriteRepository.findFollowsWithMedia(userId), day, zone);
+    }
+
+    /**
+     * A signed-out visitor's follows (kept in their browser) as views, worked out exactly like a
+     * signed-in user's. Nothing is saved. Unknown shows are dropped; progress past the latest aired
+     * episode is lowered to it.
+     */
+    @Transactional(readOnly = true)
+    public List<FollowView> guestViews(List<GuestFollowsRequest.Entry> entries) {
+        List<FavoriteMediaEntity> follows = guestFollows(entries);
+        Map<Long, Integer> totals = totalEpisodes(follows);
+        Instant now = clock.instant();
+        return follows.stream()
+                .map(f -> view(f, totals.get(f.getMedia().getId()), now))
+                .toList();
+    }
+
+    /** My Schedule for a signed-out visitor: the same day windows as {@link #airingOn(long, DayOfWeek, ZoneId)}. */
+    @Transactional(readOnly = true)
+    public List<FollowView> guestAiringOn(List<GuestFollowsRequest.Entry> entries, DayOfWeek day, ZoneId zone) {
+        return airingOn(guestFollows(entries), day, zone);
+    }
+
+    /**
+     * Moves a visitor's guest follows into their account after they sign in. New shows are followed
+     * with the guest's date and progress; for shows already followed the higher progress wins.
+     * Safe to repeat. Returns the account's full follow list.
+     */
+    @Transactional
+    public List<FollowView> importFollows(long userId, List<GuestFollowsRequest.Entry> entries) {
+        Instant now = clock.instant();
+        Map<Long, MediaEntity> known = mediaById(entries);
+        Map<Long, FavoriteMediaEntity> existing = favoriteRepository
+                .findFollows(userId, List.copyOf(known.keySet())).stream()
+                .collect(Collectors.toMap(f -> f.getMedia().getId(), f -> f, (a, b) -> a, HashMap::new));
+        Map<Long, Integer> totals = totalEpisodesOf(known.values());
+
+        List<FavoriteMediaEntity> created = new ArrayList<>();
+        for (GuestFollowsRequest.Entry entry : entries) {
+            MediaEntity media = known.get(entry.mediaId());
+            if (media == null) {
+                continue;
+            }
+            FavoriteMediaEntity follow = existing.get(media.getId());
+            if (follow == null) {
+                follow = new FavoriteMediaEntity();
+                follow.setUser(userRepository.getReferenceById(userId));
+                follow.setMedia(media);
+                follow.setAddedDate(entry.addedDate() != null ? entry.addedDate() : now);
+                follow.setWatchedEpisode(clampedProgress(media, entry.watchedEpisode(), totals.get(media.getId()), now));
+                follow.setProgressUpdatedAt(follow.getWatchedEpisode() > 0 ? now : null);
+                existing.put(media.getId(), follow);
+                created.add(follow);
+            } else {
+                int guestProgress = clampedProgress(media, entry.watchedEpisode(), totals.get(media.getId()), now);
+                if (guestProgress > follow.getWatchedEpisode()) {
+                    follow.setWatchedEpisode(guestProgress);
+                    follow.setProgressUpdatedAt(now);
+                }
+            }
+        }
+        if (!created.isEmpty()) {
+            favoriteRepository.saveAll(created);
+        }
+        if (aniListSync != null) {
+            for (FavoriteMediaEntity f : created) {
+                aniListSync.followed(userId, f.getMedia().getId());
+            }
+        }
+        return list(userId);
+    }
+
+    private List<FollowView> airingOn(List<FavoriteMediaEntity> follows, DayOfWeek day, ZoneId zone) {
         Instant now = clock.instant();
         Instant bufferEnd = now.plus(bufferDays, ChronoUnit.DAYS);
         List<AiringDayWindows.Window> windows = AiringDayWindows.forDay(day, zone, now.minus(7, ChronoUnit.DAYS), bufferEnd);
-        return favoriteRepository.findFollowsWithMedia(userId).stream()
+        return follows.stream()
                 .filter(f -> {
                     MediaEntity m = f.getMedia();
                     Instant at = m.getNext_Airing_At();
@@ -146,6 +221,43 @@ public class FollowingService {
                 .sorted(Comparator.comparing((FavoriteMediaEntity f) -> f.getMedia().getNext_Airing_At()))
                 .map(f -> view(f, null, now))
                 .toList();
+    }
+
+    /** Unsaved follows for the guest's shows that exist, in the guest's order, progress clamped. */
+    private List<FavoriteMediaEntity> guestFollows(List<GuestFollowsRequest.Entry> entries) {
+        Map<Long, MediaEntity> known = mediaById(entries);
+        Map<Long, Integer> totals = totalEpisodesOf(known.values());
+        Instant now = clock.instant();
+        Set<Long> seen = new HashSet<>();
+        List<FavoriteMediaEntity> follows = new ArrayList<>();
+        for (GuestFollowsRequest.Entry entry : entries) {
+            MediaEntity media = known.get(entry.mediaId());
+            if (media == null || !seen.add(media.getId())) {
+                continue;
+            }
+            FavoriteMediaEntity follow = new FavoriteMediaEntity();
+            follow.setMedia(media);
+            follow.setAddedDate(entry.addedDate());
+            follow.setWatchedEpisode(clampedProgress(media, entry.watchedEpisode(), totals.get(media.getId()), now));
+            follows.add(follow);
+        }
+        return follows;
+    }
+
+    /** The shows the entries name that exist, by ID (duplicates and unknown IDs dropped). */
+    private Map<Long, MediaEntity> mediaById(List<GuestFollowsRequest.Entry> entries) {
+        List<Long> ids = entries.stream().map(GuestFollowsRequest.Entry::mediaId).distinct().toList();
+        Map<Long, MediaEntity> byId = new LinkedHashMap<>();
+        for (MediaEntity m : mediaRepository.findAllById(ids)) {
+            byId.put(m.getId(), m);
+        }
+        return byId;
+    }
+
+    /** Progress between 0 and the latest aired episode (or MAX_EPISODE when that's unknown). */
+    private static int clampedProgress(MediaEntity media, int watched, Integer totalEpisodes, Instant now) {
+        Integer latest = EpisodeProgress.latestAired(media, totalEpisodes, now);
+        return Math.max(0, Math.min(watched, latest != null ? latest : MAX_EPISODE));
     }
 
     private FollowView view(FavoriteMediaEntity follow) {
@@ -161,8 +273,11 @@ public class FollowingService {
 
     /** Episode counts from media_info, needed only for finished shows (airing ones use next episode). */
     private Map<Long, Integer> totalEpisodes(List<FavoriteMediaEntity> follows) {
-        List<Long> finishedIds = follows.stream()
-                .map(FavoriteMediaEntity::getMedia)
+        return totalEpisodesOf(follows.stream().map(FavoriteMediaEntity::getMedia).toList());
+    }
+
+    private Map<Long, Integer> totalEpisodesOf(Collection<MediaEntity> media) {
+        List<Long> finishedIds = media.stream()
                 .filter(m -> m.getNext_Airing_Episode() == null && "FINISHED".equals(m.getStatus()))
                 .map(MediaEntity::getId)
                 .toList();

@@ -2,6 +2,8 @@ package com.Toine.animeCountdownBackend.controllers;
 
 import com.Toine.animeCountdownBackend.components.CurrentUser;
 import com.Toine.animeCountdownBackend.dto.FollowView;
+import com.Toine.animeCountdownBackend.dto.GuestFollowsRequest;
+import jakarta.validation.Valid;
 import com.Toine.animeCountdownBackend.services.AiringDayWindows;
 import com.Toine.animeCountdownBackend.services.FollowingService;
 import jakarta.validation.constraints.NotNull;
@@ -54,6 +56,12 @@ public class FollowingController {
     public FollowView setProgress(@PathVariable @Positive Long mediaId,
                                   @RequestBody @Validated ProgressRequest request) {
         return service.setProgress(CurrentUser.require().getId(), mediaId, request.watchedEpisode());
+    }
+
+    /** Moves follows made while signed out (kept in the browser) into this account. Safe to repeat. */
+    @PostMapping("/import")
+    public ResponseEntity<List<FollowView>> importGuestFollows(@RequestBody @Valid GuestFollowsRequest request) {
+        return noStore(service.importFollows(CurrentUser.require().getId(), request.follows()));
     }
 
     /** My Schedule: followed shows airing on this weekday in the viewer's timezone. */

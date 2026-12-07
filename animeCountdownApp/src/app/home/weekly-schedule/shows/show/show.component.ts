@@ -21,6 +21,10 @@ import { TooltipModule, Tooltip } from 'primeng/tooltip';
 import { FollowingService } from '../../../../services/following.service';
 import { AuthService } from '../../../../auth/auth.service';
 import { Observable } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
+import { SignInComponent } from '../../../../header/sign-in/sign-in.component';
+import { GUEST_FOLLOWED_MESSAGE, GUEST_LIMIT_MESSAGE } from '../../../../services/guest-follows.store';
 import { ScheduleNoteBadgeComponent } from '../../../../shared-components/schedule-note-badge/schedule-note-badge.component';
 import { ShareService } from '../../../../services/share.service';
 import { ReminderDialogService } from '../../../../services/notifications/reminder-dialog.service';
@@ -52,6 +56,7 @@ export class ShowComponent implements OnInit, OnChanges {
   private following = inject(FollowingService);
   private authService = inject(AuthService);
   private snackBar = inject(MatSnackBar);
+  private dialog = inject(MatDialog);
   private shareService = inject(ShareService);
   private reminderDialog = inject(ReminderDialogService);
 
@@ -95,17 +100,29 @@ export class ShowComponent implements OnInit, OnChanges {
     event.stopPropagation();
     const media = this.media();
     if (!media) return;
-    if (!this.user()) {
-      this.notify('Sign in to follow shows');
-      return;
-    }
     const following = this.follow() !== undefined;
+    const guest = this.following.isGuest();
     const request: Observable<unknown> = following
       ? this.following.unfollow(media.id)
       : this.following.follow(media.id);
     request.subscribe({
-      next: () => this.notify(following ? 'Unfollowed' : 'Following! It is now in My Schedule'),
-      error: () => this.notify(following ? "Couldn't unfollow. Try again." : "Couldn't follow. Try again."),
+      next: () => {
+        if (following) {
+          this.notify('Unfollowed');
+        } else if (guest) {
+          // Following works without an account; notifications are the reason to make one
+          this.snackBar
+            .open(GUEST_FOLLOWED_MESSAGE, 'Sign in', { duration: 6000, horizontalPosition: 'center', verticalPosition: 'bottom' })
+            .onAction()
+            .subscribe(() => this.dialog.open(SignInComponent, { panelClass: 'sign-in-panel' }));
+        } else {
+          this.notify('Following! It is now in My Schedule');
+        }
+      },
+      error: (e: HttpErrorResponse) => this.notify(
+        following ? "Couldn't unfollow. Try again."
+          : e.status === 409 && guest ? GUEST_LIMIT_MESSAGE
+          : "Couldn't follow. Try again."),
     });
   }
 

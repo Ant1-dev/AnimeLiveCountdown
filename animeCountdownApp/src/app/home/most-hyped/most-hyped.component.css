@@ -6,17 +6,6 @@
   margin-bottom: 2rem;
 }
 
-/* auto-fill keeps cards at normal width when only a few shows are ranked */
-.cardContainer {
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-}
-
-@media screen and (max-width: 600px) {
-  .cardContainer {
-    grid-template-columns: repeat(2, 45vw);
-  }
-}
-
 .hype-item {
   display: flex;
   flex-direction: column;
