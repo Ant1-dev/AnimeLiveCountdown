@@ -97,7 +97,7 @@
         [mediaId]="mediaDetails().id"
         [broadcastAt]="mediaDetails().airingat"
         [broadcastEpisode]="mediaDetails().nextepisode" />
-      <app-where-to-watch [links]="mediaDetails().streamingLinks" />
+      <app-where-to-watch [links]="mediaDetails().streamingLinks" [title]="displayTitle()" />
       <h2 class="info-heading">Description</h2>
       <div class="description" [innerHTML]="mediaDetails().description"></div>
 
@@ -127,7 +127,7 @@
         </div>
         <div class="detail-item">
           <div class="detail-label">Followers</div>
-          <div class="detail-value">{{ mediaDetails().popularity }} 🧑‍💻</div>
+          <div class="detail-value detail-with-icon">{{ mediaDetails().popularity }} <app-icon name="users" [size]="16" /></div>
         </div>
       </div>
     </div>
