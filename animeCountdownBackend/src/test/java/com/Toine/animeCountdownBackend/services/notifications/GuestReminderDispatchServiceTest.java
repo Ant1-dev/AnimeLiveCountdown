@@ -39,7 +39,7 @@ class GuestReminderDispatchServiceTest {
         when(reminders.findCandidates(any(), any())).thenReturn(List.of());
         when(reminders.findReleaseCandidates(any(), any())).thenReturn(List.of());
         service = new GuestReminderDispatchService(reminders, sent, devices, push,
-                Duration.ofSeconds(30), Duration.ofMinutes(15));
+                Duration.ofSeconds(30), Duration.ofMinutes(15), 2);
     }
 
     private static ReminderCandidate japan(long deviceId, int lead, Instant airs) {
@@ -127,5 +127,31 @@ class GuestReminderDispatchServiceTest {
 
         assertEquals(0, service.dispatchDue(NOW));
         verifyNoInteractions(sent);
+    }
+
+    @Test
+    void rejectedDeviceIsDeleted() {
+        GuestDeviceEntity bad = device(1L);
+        when(reminders.findCandidates(any(), any())).thenReturn(List.of(japan(1L, 0, NOW)));
+        when(sent.insertIfAbsent(anyLong(), anyLong(), anyInt(), any(), any())).thenReturn(1);
+        when(push.sendTo(any(), any(), any(), any(), any())).thenReturn(WebPushService.Result.REJECTED);
+
+        service.dispatchDue(NOW);
+
+        verify(devices).delete(bad);
+    }
+
+    @Test
+    void stopsAfterMaxPerRun() {
+        device(1L);
+        device(2L);
+        device(3L);
+        when(reminders.findCandidates(any(), any())).thenReturn(List.of(japan(1L, 0, NOW), japan(2L, 0, NOW), japan(3L, 0, NOW)));
+        when(sent.insertIfAbsent(anyLong(), anyLong(), anyInt(), any(), any())).thenReturn(1);
+        when(push.sendTo(any(), any(), any(), any(), any())).thenReturn(WebPushService.Result.SENT);
+
+        // The third is still due next run (the grace window keeps it), so nothing is lost
+        assertEquals(2, service.dispatchDue(NOW));
+        verify(sent, never()).insertIfAbsent(eq(3L), anyLong(), anyInt(), any(), any());
     }
 }

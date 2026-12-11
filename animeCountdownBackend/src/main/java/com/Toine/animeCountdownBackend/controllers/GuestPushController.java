@@ -7,6 +7,8 @@ import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
 import com.Toine.animeCountdownBackend.repositories.GuestReminderRepository;
 import com.Toine.animeCountdownBackend.repositories.MediaRepository;
 import com.Toine.animeCountdownBackend.services.notifications.GuestDeviceService;
+import com.Toine.animeCountdownBackend.services.notifications.GuestPushRateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import com.Toine.animeCountdownBackend.services.notifications.PushMessage;
 import com.Toine.animeCountdownBackend.services.notifications.WebPushService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,6 +30,10 @@ import java.util.Optional;
 @RequestMapping("/api/guest/push")
 public class GuestPushController {
     static final String KEY_HEADER = "X-Device-Key";
+    /** Registrations per IP per hour: plenty for a household, not for a script minting devices. */
+    static final int DEVICE_LIMIT_PER_HOUR = 30;
+    /** Test pushes per device per hour. */
+    static final int TEST_LIMIT_PER_HOUR = 5;
 
     public record GuestReminderRequest(Integer leadMinutes, String releaseType) {
     }
@@ -43,23 +49,30 @@ public class GuestPushController {
     private final GuestDeviceRepository devices;
     private final MediaRepository mediaRepository;
     private final WebPushService webPushService;
+    private final GuestPushRateLimiter rateLimiter;
 
     public GuestPushController(GuestDeviceService deviceService, GuestReminderRepository reminders,
                                GuestDeviceRepository devices, MediaRepository mediaRepository,
-                               WebPushService webPushService) {
+                               WebPushService webPushService, GuestPushRateLimiter rateLimiter) {
         this.deviceService = deviceService;
         this.reminders = reminders;
         this.devices = devices;
         this.mediaRepository = mediaRepository;
         this.webPushService = webPushService;
+        this.rateLimiter = rateLimiter;
     }
 
     /** Registers or refreshes this browser. Returns {key} only when a new key was issued. */
     @PostMapping("/device")
     public ResponseEntity<?> device(@RequestHeader(value = KEY_HEADER, required = false) String key,
-                                    @RequestBody PushSubscriptionController.SubscriptionRequest request) {
+                                    @RequestBody PushSubscriptionController.SubscriptionRequest request,
+                                    HttpServletRequest http) {
         if (!webPushService.isEnabled()) {
             return ResponseEntity.status(503).body(Map.of("error", "Browser push is not configured"));
+        }
+        // The real client address: Caddy's X-Forwarded-For is applied (server.forward-headers-strategy)
+        if (!rateLimiter.allow("device:" + http.getRemoteAddr(), DEVICE_LIMIT_PER_HOUR, Duration.ofHours(1))) {
+            return tooMany();
         }
         String p256dh = request.keys() == null ? null : request.keys().p256dh();
         String auth = request.keys() == null ? null : request.keys().auth();
@@ -148,15 +161,22 @@ public class GuestPushController {
             return ResponseEntity.status(503).body(Map.of("error", "Browser push is not configured"));
         }
         GuestDeviceEntity d = device.get();
+        if (!rateLimiter.allow("test:" + d.getId(), TEST_LIMIT_PER_HOUR, Duration.ofHours(1))) {
+            return tooMany();
+        }
         WebPushService.Result result = webPushService.sendTo(d.getEndpoint(), d.getP256dh(), d.getAuth(),
                 new PushMessage("Test notification", "Episode reminders will look like this.", "/", null, "test"),
                 Duration.ofMinutes(10));
         if (result == WebPushService.Result.SENT) {
             d.setLastSuccessAt(Instant.now());
             devices.save(d);
-        } else if (result == WebPushService.Result.GONE) {
+        } else if (result == WebPushService.Result.GONE || result == WebPushService.Result.REJECTED) {
             devices.delete(d);
         }
         return ResponseEntity.ok(Map.of("sent", result == WebPushService.Result.SENT ? 1 : 0));
+    }
+
+    private static ResponseEntity<Map<String, String>> tooMany() {
+        return ResponseEntity.status(429).body(Map.of("error", "Too many requests. Try again later."));
     }
 }

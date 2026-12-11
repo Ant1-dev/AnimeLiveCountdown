@@ -110,9 +110,26 @@ public class GuestDeviceService {
      */
     @Transactional
     public int claim(Long userId, String key) {
-        Optional<GuestDeviceEntity> found = findByKey(key);
-        if (found.isEmpty()) {
+        return findByKey(key).map(d -> claimDevice(userId, d.getId())).orElse(0);
+    }
+
+    /**
+     * The same merge for a browser identified by its push endpoint: a signed-in subscribe of an
+     * endpoint a guest device holds. Holding the endpoint is the proof register already trusts.
+     */
+    @Transactional
+    public int claimByEndpoint(Long userId, String endpoint) {
+        if (endpoint == null) {
             return 0;
+        }
+        return devices.findByEndpoint(endpoint).map(d -> claimDevice(userId, d.getId())).orElse(0);
+    }
+
+    private int claimDevice(Long userId, Long deviceId) {
+        // Sign-in can claim one device twice at once (claim-device and subscribe): run them in turn
+        Optional<GuestDeviceEntity> found = devices.lockById(deviceId);
+        if (found.isEmpty()) {
+            return 0; // The other claim already moved it
         }
         GuestDeviceEntity device = found.get();
         UserEntity user = userRepository.getReferenceById(userId);

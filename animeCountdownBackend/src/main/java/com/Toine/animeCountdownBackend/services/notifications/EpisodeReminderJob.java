@@ -20,6 +20,8 @@ import java.time.Instant;
 @Component
 public class EpisodeReminderJob {
     private static final Logger logger = LoggerFactory.getLogger(EpisodeReminderJob.class);
+    /** A guest device with no push, visit or registration for this long is dropped. */
+    private static final Duration GUEST_INACTIVE = Duration.ofDays(180);
 
     private final ReminderDispatchService dispatchService;
     private final GuestReminderDispatchService guestDispatchService;
@@ -62,6 +64,18 @@ public class EpisodeReminderJob {
         } catch (RuntimeException e) {
             logger.error("Episode reminder run failed", e);
         }
+    }
+
+    /**
+     * Reminders for devices without an account, on their own schedule (the scheduler has several
+     * threads), so a slow guest run never delays signed-in reminders.
+     */
+    @Scheduled(fixedDelayString = "${app.notifications.dispatch.interval:PT30S}",
+               initialDelayString = "${app.notifications.guest.initial-delay:PT25S}")
+    public void sendDueGuestReminders() {
+        if (!enabled) {
+            return;
+        }
         try {
             guestDispatchService.dispatchDue(Instant.now());
         } catch (RuntimeException e) {
@@ -89,7 +103,8 @@ public class EpisodeReminderJob {
         Instant now = Instant.now();
         int subscriptions = subscriptionRepository.deleteExpired(now);
         int notifications = notificationRepository.deleteOlderThan(now.minus(retention));
-        int guestDevices = guestDeviceRepository.deleteExpired(now);
+        int guestDevices = guestDeviceRepository.deleteExpired(now)
+                + guestDeviceRepository.deleteInactive(now.minus(GUEST_INACTIVE));
         int guestSent = guestPushSentRepository.deleteOlderThan(now.minus(retention));
         if (guestDevices > 0 || guestSent > 0) {
             logger.info("Removed {} expired guest device(s) and {} old guest push record(s)", guestDevices, guestSent);

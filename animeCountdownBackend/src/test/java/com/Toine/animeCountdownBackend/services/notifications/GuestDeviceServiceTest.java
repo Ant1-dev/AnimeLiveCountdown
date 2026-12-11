@@ -134,6 +134,8 @@ class GuestDeviceServiceTest {
     private GuestDeviceEntity claimable(long... showIds) {
         GuestDeviceEntity d = device(5L, ENDPOINT, "secret");
         when(devices.findByTokenHash(GuestDeviceService.hash("secret"))).thenReturn(Optional.of(d));
+        when(devices.findByEndpoint(ENDPOINT)).thenReturn(Optional.of(d));
+        when(devices.lockById(5L)).thenReturn(Optional.of(d));
         List<GuestReminderEntity> list = new java.util.ArrayList<>();
         for (long id : showIds) {
             GuestReminderEntity r = new GuestReminderEntity();
@@ -206,5 +208,26 @@ class GuestDeviceServiceTest {
         verify(userReminders, never()).save(any());
         verify(subscriptions, never()).save(any());
         verify(devices, never()).delete(any());
+    }
+
+    @Test
+    void claimByEndpointMovesReminders() {
+        GuestDeviceEntity d = claimable(10L);
+        when(media.findById(10L)).thenReturn(Optional.of(show(10L)));
+
+        assertEquals(1, service.claimByEndpoint(42L, ENDPOINT));
+
+        verify(userReminders).save(any());
+        verify(devices).delete(d);
+    }
+
+    @Test
+    void claimOfADeviceAnotherClaimJustTookIsNoOp() {
+        claimable(10L);
+        when(devices.lockById(5L)).thenReturn(Optional.empty()); // deleted while we waited for the lock
+
+        assertEquals(0, service.claim(42L, "secret"));
+        verify(userReminders, never()).save(any());
+        verify(subscriptions, never()).save(any());
     }
 }

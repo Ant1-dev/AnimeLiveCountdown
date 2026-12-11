@@ -3,7 +3,6 @@ package com.Toine.animeCountdownBackend.controllers;
 import com.Toine.animeCountdownBackend.components.CurrentUser;
 import com.Toine.animeCountdownBackend.models.postgreEntities.PushSubscriptionEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
-import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
 import com.Toine.animeCountdownBackend.services.notifications.GuestDeviceService;
 import com.Toine.animeCountdownBackend.repositories.UserRepository;
@@ -33,16 +32,13 @@ public class PushSubscriptionController {
     private final PushSubscriptionRepository subscriptionRepository;
     private final UserRepository userRepository;
     private final WebPushService webPushService;
-    private final GuestDeviceRepository guestDeviceRepository;
     private final GuestDeviceService guestDeviceService;
 
     public PushSubscriptionController(PushSubscriptionRepository subscriptionRepository, UserRepository userRepository,
-                                      WebPushService webPushService, GuestDeviceRepository guestDeviceRepository,
-                                      GuestDeviceService guestDeviceService) {
+                                      WebPushService webPushService, GuestDeviceService guestDeviceService) {
         this.subscriptionRepository = subscriptionRepository;
         this.userRepository = userRepository;
         this.webPushService = webPushService;
-        this.guestDeviceRepository = guestDeviceRepository;
         this.guestDeviceService = guestDeviceService;
     }
 
@@ -60,6 +56,9 @@ public class PushSubscriptionController {
             return ResponseEntity.badRequest().body(Map.of("error", error));
         }
 
+        // A guest device on this browser moves into the account first (its reminders, not just the endpoint)
+        guestDeviceService.claimByEndpoint(user.getId(), request.endpoint());
+
         // Upsert by endpoint: the same browser may re-subscribe or switch accounts
         PushSubscriptionEntity subscription = subscriptionRepository.findByEndpoint(request.endpoint())
                 .orElseGet(PushSubscriptionEntity::new);
@@ -69,8 +68,6 @@ public class PushSubscriptionController {
         subscription.setAuth(request.keys().auth());
         subscription.setExpirationTime(request.expirationTime() == null ? null : Instant.ofEpochMilli(request.expirationTime()));
         subscriptionRepository.save(subscription);
-        // This browser is signed in now: stop pushing to it as a device without an account
-        guestDeviceRepository.deleteByEndpoint(request.endpoint());
         return ResponseEntity.ok(Map.of("subscribed", true));
     }
 

@@ -1,7 +1,6 @@
 package com.Toine.animeCountdownBackend.controllers;
 
 import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
-import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
 import com.Toine.animeCountdownBackend.repositories.UserRepository;
 import com.Toine.animeCountdownBackend.services.notifications.GuestDeviceService;
@@ -25,7 +24,6 @@ class PushSubscriptionControllerTest {
     private static final String ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc";
 
     private PushSubscriptionRepository subscriptions;
-    private GuestDeviceRepository guestDevices;
     private GuestDeviceService guestDeviceService;
     private WebPushService push;
     private PushSubscriptionController controller;
@@ -34,13 +32,12 @@ class PushSubscriptionControllerTest {
     @BeforeEach
     void setUp() {
         subscriptions = mock(PushSubscriptionRepository.class);
-        guestDevices = mock(GuestDeviceRepository.class);
         guestDeviceService = mock(GuestDeviceService.class);
         push = mock(WebPushService.class);
         UserRepository users = mock(UserRepository.class);
         when(push.isEnabled()).thenReturn(true);
         when(subscriptions.findByEndpoint(any())).thenReturn(Optional.empty());
-        controller = new PushSubscriptionController(subscriptions, users, push, guestDevices, guestDeviceService);
+        controller = new PushSubscriptionController(subscriptions, users, push, guestDeviceService);
         user = new UserEntity();
         user.setId(42L);
         when(users.getReferenceById(42L)).thenReturn(user);
@@ -56,14 +53,15 @@ class PushSubscriptionControllerTest {
     }
 
     @Test
-    void subscribeRemovesGuestDeviceWithSameEndpoint() {
+    void subscribeMergesGuestDeviceWithSameEndpoint() {
         signIn();
         var request = new PushSubscriptionController.SubscriptionRequest(ENDPOINT, null,
                 new PushSubscriptionController.SubscriptionRequest.Keys("p", "a"));
 
         assertEquals(200, controller.subscribe(request).getStatusCode().value());
 
-        verify(guestDevices).deleteByEndpoint(ENDPOINT);
+        // Merged into the account, never dropped: holding the endpoint is the proof register trusts
+        verify(guestDeviceService).claimByEndpoint(42L, ENDPOINT);
         verify(subscriptions).save(any());
     }
 

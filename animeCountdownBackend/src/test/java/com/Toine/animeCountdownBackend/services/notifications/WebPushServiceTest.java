@@ -133,4 +133,17 @@ class WebPushServiceTest {
         PushSubscriptionEntity ok = subscription("https://fcm.googleapis.com/fcm/send/ok");
         assertNull(service.subscriptionError(ok.getEndpoint(), ok.getP256dh(), ok.getAuth()));
     }
+
+    @Test
+    void rejectedFor400And403() throws Exception {
+        PushSubscriptionEntity sub = subscription("https://fcm.googleapis.com/fcm/send/bad");
+        for (int status : new int[] {400, 401, 403}) {
+            respond(status);
+            assertEquals(WebPushService.Result.REJECTED, service.sendTo(sub.getEndpoint(), sub.getP256dh(), sub.getAuth(),
+                    new PushMessage("t", "b", "/", null, null), Duration.ofMinutes(5)));
+        }
+        respond(429);
+        assertEquals(WebPushService.Result.FAILED, service.sendTo(sub.getEndpoint(), sub.getP256dh(), sub.getAuth(),
+                new PushMessage("t", "b", "/", null, null), Duration.ofMinutes(5)));
+    }
 }

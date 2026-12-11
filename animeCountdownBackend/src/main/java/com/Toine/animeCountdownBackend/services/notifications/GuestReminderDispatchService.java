@@ -30,18 +30,21 @@ public class GuestReminderDispatchService {
     private final GuestDeviceRepository deviceRepository;
     private final WebPushService webPushService;
     private final DueEpisodeSelector selector;
+    private final int maxPerRun;
 
     public GuestReminderDispatchService(GuestReminderRepository reminderRepository,
                                         GuestPushSentRepository sentRepository,
                                         GuestDeviceRepository deviceRepository,
                                         WebPushService webPushService,
                                         @Value("${app.notifications.dispatch.interval:PT30S}") Duration interval,
-                                        @Value("${app.notifications.dispatch.grace:PT15M}") Duration grace) {
+                                        @Value("${app.notifications.dispatch.grace:PT15M}") Duration grace,
+                                        @Value("${app.notifications.guest.max-per-run:500}") int maxPerRun) {
         this.reminderRepository = reminderRepository;
         this.sentRepository = sentRepository;
         this.deviceRepository = deviceRepository;
         this.webPushService = webPushService;
         this.selector = new DueEpisodeSelector(interval, grace);
+        this.maxPerRun = maxPerRun;
     }
 
     /** Sends every guest reminder due at {@code now}. Returns how many new pushes were recorded. */
@@ -56,6 +59,11 @@ public class GuestReminderDispatchService {
         candidates.addAll(reminderRepository.findReleaseCandidates(from, to));
         int created = 0;
         for (ReminderCandidate candidate : candidates) {
+            if (created >= maxPerRun) {
+                // The rest stay due through the grace window and go out on the next runs
+                logger.warn("Guest reminder run hit its cap of {}; continuing next run", maxPerRun);
+                break;
+            }
             if (!selector.isDue(candidate, now)) {
                 continue;
             }
@@ -89,8 +97,8 @@ public class GuestReminderDispatchService {
         if (result == WebPushService.Result.SENT) {
             device.setLastSuccessAt(now);
             deviceRepository.save(device);
-        } else if (result == WebPushService.Result.GONE) {
-            logger.info("Guest device {} is gone; removing it and its reminders", device.getId());
+        } else if (result == WebPushService.Result.GONE || result == WebPushService.Result.REJECTED) {
+            logger.info("Guest device {} is {}; removing it and its reminders", device.getId(), result);
             deviceRepository.delete(device);
         }
         return true;

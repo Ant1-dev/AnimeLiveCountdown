@@ -33,7 +33,8 @@ public class WebPushService {
     private static final Logger logger = LoggerFactory.getLogger(WebPushService.class);
     private static final Duration VAPID_TOKEN_LIFETIME = Duration.ofHours(12);
 
-    public enum Result { SENT, GONE, FAILED }
+    /** REJECTED: the push service refused this subscription (400/401/403); it can't work as stored. */
+    public enum Result { SENT, GONE, REJECTED, FAILED }
 
     private final PushSubscriptionRepository subscriptionRepository;
     private final HttpClient httpClient;
@@ -164,6 +165,10 @@ public class WebPushService {
             }
             if (status == 404 || status == 410) {
                 return Result.GONE;
+            }
+            if (status == 400 || status == 401 || status == 403) {
+                logger.warn("Push to {} rejected with {}: {}", host, status, truncate(response.body()));
+                return Result.REJECTED;
             }
             logger.warn("Push to {} failed with {}: {}", host, status, truncate(response.body()));
             return Result.FAILED;
