@@ -27,6 +27,7 @@ import { SignInComponent } from '../../../../header/sign-in/sign-in.component';
 import { GUEST_FOLLOWED_MESSAGE, GUEST_LIMIT_MESSAGE } from '../../../../services/guest-follows.store';
 import { ScheduleNoteBadgeComponent } from '../../../../shared-components/schedule-note-badge/schedule-note-badge.component';
 import { ShareService } from '../../../../services/share.service';
+import { AnalyticsService } from '../../../../services/analytics.service';
 import { ReminderDialogService } from '../../../../services/notifications/reminder-dialog.service';
 import { AnimePathPipe } from '../../../../seo/anime-path.pipe';
 import { MyServicesService } from '../../../../services/my-services.service';
@@ -62,6 +63,7 @@ export class ShowComponent implements OnInit, OnChanges {
   private dialog = inject(MatDialog);
   private shareService = inject(ShareService);
   private reminderDialog = inject(ReminderDialogService);
+  private analytics = inject(AnalyticsService);
 
   protected user = this.authService.user;
   protected myServices = inject(MyServicesService);
@@ -116,6 +118,7 @@ export class ShowComponent implements OnInit, OnChanges {
       : this.following.follow(media.id);
     request.subscribe({
       next: () => {
+        this.analytics.track(following ? 'unfollow' : 'follow', { media_id: media.id, signed_in: !guest, source: 'schedule_card' });
         if (following) {
           this.notify('Unfollowed');
         } else if (guest) {
@@ -123,7 +126,10 @@ export class ShowComponent implements OnInit, OnChanges {
           this.snackBar
             .open(GUEST_FOLLOWED_MESSAGE, 'Sign in', { duration: 6000, horizontalPosition: 'center', verticalPosition: 'bottom' })
             .onAction()
-            .subscribe(() => this.dialog.open(SignInComponent, { panelClass: 'sign-in-panel' }));
+            .subscribe(() => {
+              this.analytics.track('sign_in_prompt', { source: 'follow_snackbar' });
+              this.dialog.open(SignInComponent, { panelClass: 'sign-in-panel' });
+            });
         } else {
           this.notify('Following! It is now in My Schedule');
         }
