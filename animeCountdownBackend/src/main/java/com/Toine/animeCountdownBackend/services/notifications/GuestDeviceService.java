@@ -1,8 +1,18 @@
 package com.Toine.animeCountdownBackend.services.notifications;
 
+import com.Toine.animeCountdownBackend.components.FollowEnsurer;
 import com.Toine.animeCountdownBackend.models.postgreEntities.GuestDeviceEntity;
+import com.Toine.animeCountdownBackend.models.postgreEntities.GuestReminderEntity;
+import com.Toine.animeCountdownBackend.models.postgreEntities.MediaEntity;
+import com.Toine.animeCountdownBackend.models.postgreEntities.PushSubscriptionEntity;
+import com.Toine.animeCountdownBackend.models.postgreEntities.ReminderEntity;
+import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
 import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
+import com.Toine.animeCountdownBackend.repositories.GuestReminderRepository;
+import com.Toine.animeCountdownBackend.repositories.MediaRepository;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
+import com.Toine.animeCountdownBackend.repositories.ReminderRepository;
+import com.Toine.animeCountdownBackend.repositories.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,10 +38,23 @@ public class GuestDeviceService {
 
     private final GuestDeviceRepository devices;
     private final PushSubscriptionRepository subscriptions;
+    private final GuestReminderRepository guestReminders;
+    private final ReminderRepository userReminders;
+    private final MediaRepository mediaRepository;
+    private final UserRepository userRepository;
+    private final FollowEnsurer followEnsurer;
 
-    public GuestDeviceService(GuestDeviceRepository devices, PushSubscriptionRepository subscriptions) {
+    public GuestDeviceService(GuestDeviceRepository devices, PushSubscriptionRepository subscriptions,
+                              GuestReminderRepository guestReminders, ReminderRepository userReminders,
+                              MediaRepository mediaRepository, UserRepository userRepository,
+                              FollowEnsurer followEnsurer) {
         this.devices = devices;
         this.subscriptions = subscriptions;
+        this.guestReminders = guestReminders;
+        this.userReminders = userReminders;
+        this.mediaRepository = mediaRepository;
+        this.userRepository = userRepository;
+        this.followEnsurer = followEnsurer;
     }
 
     /** The device that was registered, and its new key when one was issued (null otherwise). */
@@ -77,6 +100,50 @@ public class GuestDeviceService {
         Optional<GuestDeviceEntity> device = findByKey(key);
         device.ifPresent(d -> d.setLastSeenAt(Instant.now()));
         return device;
+    }
+
+    /**
+     * Moves a device's reminders and push subscription into a user's account and deletes the device.
+     * A reminder the user already has for a show wins; shows no longer stored are skipped. Each moved
+     * show is followed, since signed-in reminders only fire for followed shows. Returns how many
+     * reminders moved; an unknown key changes nothing and returns 0, so repeating a claim is safe.
+     */
+    @Transactional
+    public int claim(Long userId, String key) {
+        Optional<GuestDeviceEntity> found = findByKey(key);
+        if (found.isEmpty()) {
+            return 0;
+        }
+        GuestDeviceEntity device = found.get();
+        UserEntity user = userRepository.getReferenceById(userId);
+        int moved = 0;
+        for (GuestReminderEntity guest : guestReminders.findByDevice_IdOrderByCreatedAtDesc(device.getId())) {
+            Optional<MediaEntity> media = mediaRepository.findById(guest.getMediaId());
+            if (media.isEmpty() || userReminders.findByUser_IdAndMediaId(userId, guest.getMediaId()).isPresent()) {
+                continue;
+            }
+            ReminderEntity reminder = new ReminderEntity();
+            reminder.setUser(user);
+            reminder.setMediaId(guest.getMediaId());
+            reminder.setLeadMinutes(guest.getLeadMinutes());
+            reminder.setReleaseType(guest.getReleaseType());
+            reminder.setPushEnabled(true);
+            reminder.setDiscordEnabled(false);
+            userReminders.save(reminder);
+            followEnsurer.ensure(user, media.get());
+            moved++;
+        }
+
+        PushSubscriptionEntity subscription = subscriptions.findByEndpoint(device.getEndpoint())
+                .orElseGet(PushSubscriptionEntity::new);
+        subscription.setUser(user);
+        subscription.setEndpoint(device.getEndpoint());
+        subscription.setP256dh(device.getP256dh());
+        subscription.setAuth(device.getAuth());
+        subscription.setExpirationTime(device.getExpirationTime());
+        devices.delete(device);
+        subscriptions.save(subscription);
+        return moved;
     }
 
     private Optional<GuestDeviceEntity> findByKey(String key) {

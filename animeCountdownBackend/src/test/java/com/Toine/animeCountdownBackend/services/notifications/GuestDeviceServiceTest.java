@@ -1,11 +1,12 @@
 package com.Toine.animeCountdownBackend.services.notifications;
 
-import com.Toine.animeCountdownBackend.models.postgreEntities.GuestDeviceEntity;
-import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
-import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
+import com.Toine.animeCountdownBackend.components.FollowEnsurer;
+import com.Toine.animeCountdownBackend.models.postgreEntities.*;
+import com.Toine.animeCountdownBackend.repositories.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,6 +20,11 @@ class GuestDeviceServiceTest {
 
     private GuestDeviceRepository devices;
     private PushSubscriptionRepository subscriptions;
+    private GuestReminderRepository guestReminders;
+    private ReminderRepository userReminders;
+    private MediaRepository media;
+    private UserRepository users;
+    private FollowEnsurer follows;
     private GuestDeviceService service;
 
     @BeforeEach
@@ -28,7 +34,14 @@ class GuestDeviceServiceTest {
         when(devices.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(devices.findByTokenHash(any())).thenReturn(Optional.empty());
         when(devices.findByEndpoint(any())).thenReturn(Optional.empty());
-        service = new GuestDeviceService(devices, subscriptions);
+        guestReminders = mock(GuestReminderRepository.class);
+        userReminders = mock(ReminderRepository.class);
+        media = mock(MediaRepository.class);
+        users = mock(UserRepository.class);
+        follows = mock(FollowEnsurer.class);
+        when(subscriptions.findByEndpoint(any())).thenReturn(Optional.empty());
+        when(userReminders.findByUser_IdAndMediaId(any(), any())).thenReturn(Optional.empty());
+        service = new GuestDeviceService(devices, subscriptions, guestReminders, userReminders, media, users, follows);
     }
 
     private static GuestDeviceEntity device(long id, String endpoint, String key) {
@@ -112,5 +125,86 @@ class GuestDeviceServiceTest {
 
         assertSame(existing, service.authenticate("secret").orElseThrow());
         assertNotNull(existing.getLastSeenAt());
+    }
+
+    // --- claim on sign-in ---
+
+    private UserEntity user;
+
+    private GuestDeviceEntity claimable(long... showIds) {
+        GuestDeviceEntity d = device(5L, ENDPOINT, "secret");
+        when(devices.findByTokenHash(GuestDeviceService.hash("secret"))).thenReturn(Optional.of(d));
+        List<GuestReminderEntity> list = new java.util.ArrayList<>();
+        for (long id : showIds) {
+            GuestReminderEntity r = new GuestReminderEntity();
+            r.setDevice(d);
+            r.setMediaId(id);
+            r.setLeadMinutes(15);
+            r.setReleaseType(ReminderEntity.TYPE_SUB);
+            list.add(r);
+        }
+        when(guestReminders.findByDevice_IdOrderByCreatedAtDesc(5L)).thenReturn(list);
+        user = new UserEntity();
+        user.setId(42L);
+        when(users.getReferenceById(42L)).thenReturn(user);
+        return d;
+    }
+
+    private static MediaEntity show(long id) {
+        MediaEntity m = new MediaEntity();
+        m.setId(id);
+        return m;
+    }
+
+    @Test
+    void claimMovesRemindersFollowsAndSubscription() {
+        GuestDeviceEntity d = claimable(10L);
+        when(media.findById(10L)).thenReturn(Optional.of(show(10L)));
+
+        assertEquals(1, service.claim(42L, "secret"));
+
+        verify(userReminders).save(argThat(r -> r.getMediaId() == 10L && r.getLeadMinutes() == 15
+                && ReminderEntity.TYPE_SUB.equals(r.getReleaseType()) && r.isPushEnabled() && !r.isDiscordEnabled()
+                && r.getUser() == user));
+        verify(follows).ensure(eq(user), argThat(m -> m.getId() == 10L));
+        verify(subscriptions).save(argThat(s -> ENDPOINT.equals(s.getEndpoint()) && s.getUser() == user
+                && "old-p".equals(s.getP256dh())));
+        verify(devices).delete(d);
+    }
+
+    @Test
+    void claimKeepsExistingUserReminder() {
+        claimable(10L);
+        when(media.findById(10L)).thenReturn(Optional.of(show(10L)));
+        ReminderEntity mine = new ReminderEntity();
+        mine.setLeadMinutes(60);
+        when(userReminders.findByUser_IdAndMediaId(42L, 10L)).thenReturn(Optional.of(mine));
+
+        assertEquals(0, service.claim(42L, "secret"));
+
+        verify(userReminders, never()).save(any());
+        assertEquals(60, mine.getLeadMinutes());
+    }
+
+    @Test
+    void claimSkipsPrunedShow() {
+        GuestDeviceEntity d = claimable(10L, 11L);
+        when(media.findById(10L)).thenReturn(Optional.empty());
+        when(media.findById(11L)).thenReturn(Optional.of(show(11L)));
+
+        assertEquals(1, service.claim(42L, "secret"));
+
+        verify(userReminders, times(1)).save(any());
+        verify(subscriptions).save(any());
+        verify(devices).delete(d);
+    }
+
+    @Test
+    void claimUnknownKeyIsNoOp() {
+        assertEquals(0, service.claim(42L, "nobody"));
+        assertEquals(0, service.claim(42L, null));
+        verify(userReminders, never()).save(any());
+        verify(subscriptions, never()).save(any());
+        verify(devices, never()).delete(any());
     }
 }

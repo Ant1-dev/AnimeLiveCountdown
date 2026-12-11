@@ -3,7 +3,9 @@ package com.Toine.animeCountdownBackend.controllers;
 import com.Toine.animeCountdownBackend.components.CurrentUser;
 import com.Toine.animeCountdownBackend.models.postgreEntities.PushSubscriptionEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
+import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
+import com.Toine.animeCountdownBackend.services.notifications.GuestDeviceService;
 import com.Toine.animeCountdownBackend.repositories.UserRepository;
 import com.Toine.animeCountdownBackend.services.notifications.PushMessage;
 import com.Toine.animeCountdownBackend.services.notifications.WebPushService;
@@ -31,12 +33,17 @@ public class PushSubscriptionController {
     private final PushSubscriptionRepository subscriptionRepository;
     private final UserRepository userRepository;
     private final WebPushService webPushService;
+    private final GuestDeviceRepository guestDeviceRepository;
+    private final GuestDeviceService guestDeviceService;
 
     public PushSubscriptionController(PushSubscriptionRepository subscriptionRepository, UserRepository userRepository,
-                                      WebPushService webPushService) {
+                                      WebPushService webPushService, GuestDeviceRepository guestDeviceRepository,
+                                      GuestDeviceService guestDeviceService) {
         this.subscriptionRepository = subscriptionRepository;
         this.userRepository = userRepository;
         this.webPushService = webPushService;
+        this.guestDeviceRepository = guestDeviceRepository;
+        this.guestDeviceService = guestDeviceService;
     }
 
     @PostMapping("/subscribe")
@@ -62,7 +69,19 @@ public class PushSubscriptionController {
         subscription.setAuth(request.keys().auth());
         subscription.setExpirationTime(request.expirationTime() == null ? null : Instant.ofEpochMilli(request.expirationTime()));
         subscriptionRepository.save(subscription);
+        // This browser is signed in now: stop pushing to it as a device without an account
+        guestDeviceRepository.deleteByEndpoint(request.endpoint());
         return ResponseEntity.ok(Map.of("subscribed", true));
+    }
+
+    /** Moves this browser's reminders without an account (sent as X-Device-Key) into the account. */
+    @PostMapping("/claim-device")
+    public ResponseEntity<?> claimDevice(@RequestHeader(value = "X-Device-Key", required = false) String key) {
+        UserEntity user = CurrentUser.get();
+        if (user == null) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(Map.of("claimed", guestDeviceService.claim(user.getId(), key)));
     }
 
     @PostMapping("/unsubscribe")
