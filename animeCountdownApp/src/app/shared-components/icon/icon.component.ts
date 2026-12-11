@@ -9,7 +9,11 @@ export type IconName =
   | 'meh'
   | 'star'
   | 'users'
-  | 'sparkles';
+  | 'sparkles'
+  | 'bell'
+  | 'calendar'
+  | 'calendar-check'
+  | 'smartphone';
 
 /**
  * Inline SVG icons, used instead of emoji so icons look the same on every platform and follow the
@@ -78,6 +82,24 @@ export type IconName =
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        }
+        @case ('bell') {
+          <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+          <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+        }
+        @case ('calendar') {
+          <path d="M8 2v4M16 2v4" />
+          <rect width="18" height="18" x="3" y="4" rx="2" />
+          <path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" />
+        }
+        @case ('calendar-check') {
+          <path d="M8 2v4M16 2v4" />
+          <rect width="18" height="18" x="3" y="4" rx="2" />
+          <path d="M3 10h18M9 16l2 2 4-4" />
+        }
+        @case ('smartphone') {
+          <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+          <path d="M12 18h.01" />
         }
         @case ('sparkles') {
           <path

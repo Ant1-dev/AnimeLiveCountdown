@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { AnalyticsService } from '../../services/analytics.service';
 import { Observable } from 'rxjs';
 import { FollowingService } from '../../services/following.service';
 import { GUEST_LIMIT_MESSAGE } from '../../services/guest-follows.store';
@@ -15,6 +16,7 @@ export class FollowControlsComponent {
   mediaId = input.required<number>();
 
   private following = inject(FollowingService);
+  private analytics = inject(AnalyticsService);
 
   protected follow = computed(() => this.following.get(this.mediaId()));
   protected busy = signal(false);
@@ -28,10 +30,15 @@ export class FollowControlsComponent {
 
   toggleFollow(): void {
     const id = this.mediaId();
-    this.run(this.follow() ? this.following.unfollow(id) : this.following.follow(id), (e) =>
-      e.status === 404 ? "This show can't be followed yet. Try again after it appears in the schedule."
-        : e.status === 409 && this.following.isGuest() ? GUEST_LIMIT_MESSAGE
-        : null
+    const wasFollowing = !!this.follow();
+    const signedIn = !this.following.isGuest();
+    this.run(
+      wasFollowing ? this.following.unfollow(id) : this.following.follow(id),
+      (e) =>
+        e.status === 404 ? "This show can't be followed yet. Try again after it appears in the schedule."
+          : e.status === 409 && !signedIn ? GUEST_LIMIT_MESSAGE
+          : null,
+      () => this.analytics.track(wasFollowing ? 'unfollow' : 'follow', { media_id: id, signed_in: signedIn, source: 'show_page' })
     );
   }
 
@@ -41,7 +48,7 @@ export class FollowControlsComponent {
     this.run(this.following.setProgress(this.mediaId(), f.watchedEpisode + delta));
   }
 
-  private run(request: Observable<unknown>, explain?: (e: HttpErrorResponse) => string | null): void {
+  private run(request: Observable<unknown>, explain?: (e: HttpErrorResponse) => string | null, onSuccess?: () => void): void {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
@@ -50,7 +57,10 @@ export class FollowControlsComponent {
         this.busy.set(false);
         this.error.set(explain?.(e) ?? "Couldn't save that. Try again.");
       },
-      complete: () => this.busy.set(false),
+      complete: () => {
+        this.busy.set(false);
+        onSuccess?.();
+      },
     });
   }
 }

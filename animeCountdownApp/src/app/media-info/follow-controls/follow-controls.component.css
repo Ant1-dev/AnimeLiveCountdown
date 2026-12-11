@@ -21,13 +21,14 @@ button:disabled {
   cursor: default;
 }
 
+/* Outlined so the countdown's Remind me button stays the page's one filled call to action */
 .follow-button {
   min-height: 40px;
   padding: 0 1.25rem;
   border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 2px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
   font-weight: 600;
 }
 
