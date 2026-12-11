@@ -31,13 +31,22 @@ public final class IcsCalendarWriter {
     }
 
     public String write(List<Episode> episodes, Instant now) {
+        return write(episodes, now, "Anime Live Countdown", false);
+    }
+
+    /**
+     * @param calendarName  shown as the calendar's name in calendar apps
+     * @param alarmAtStart  adds an alert at airing time to each episode (apps that ignore alerts in
+     *                      subscribed calendars, like Google Calendar, use their own defaults)
+     */
+    public String write(List<Episode> episodes, Instant now, String calendarName, boolean alarmAtStart) {
         StringBuilder out = new StringBuilder();
         line(out, "BEGIN:VCALENDAR");
         line(out, "VERSION:2.0");
         line(out, "PRODID:-//Anime Live Countdown//Episode Calendar//EN");
         line(out, "CALSCALE:GREGORIAN");
         line(out, "METHOD:PUBLISH");
-        line(out, "X-WR-CALNAME:Anime Live Countdown");
+        line(out, "X-WR-CALNAME:" + escape(calendarName));
         line(out, "X-WR-CALDESC:" + escape("Upcoming episodes of the shows you follow"));
         line(out, "REFRESH-INTERVAL;VALUE=DURATION:PT1H");
         line(out, "X-PUBLISHED-TTL:PT1H");
@@ -46,13 +55,13 @@ public final class IcsCalendarWriter {
         episodes.stream()
                 .filter(e -> e.airingAt() != null)
                 .sorted(Comparator.comparing(Episode::airingAt).thenComparing(Episode::mediaId))
-                .forEach(e -> writeEvent(out, e, stamp));
+                .forEach(e -> writeEvent(out, e, stamp, alarmAtStart));
 
         line(out, "END:VCALENDAR");
         return out.toString();
     }
 
-    private void writeEvent(StringBuilder out, Episode e, String stamp) {
+    private void writeEvent(StringBuilder out, Episode e, String stamp, boolean alarmAtStart) {
         String link = siteUrl + Slugs.animePath(e.mediaId(), e.title());
         int duration = e.durationMinutes() > 0 ? e.durationMinutes() : 24;
         line(out, "BEGIN:VEVENT");
@@ -64,6 +73,13 @@ public final class IcsCalendarWriter {
         line(out, "DESCRIPTION:" + escape("Episode " + e.episode() + " of " + e.title() + "\n" + link));
         line(out, "URL:" + link);
         line(out, "TRANSP:TRANSPARENT");
+        if (alarmAtStart) {
+            line(out, "BEGIN:VALARM");
+            line(out, "ACTION:DISPLAY");
+            line(out, "DESCRIPTION:" + escape(e.title() + " - Episode " + e.episode()));
+            line(out, "TRIGGER:PT0M");
+            line(out, "END:VALARM");
+        }
         line(out, "END:VEVENT");
     }
 

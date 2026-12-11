@@ -6,6 +6,7 @@ import com.Toine.animeCountdownBackend.models.postgreEntities.NotificationSettin
 import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
 import com.Toine.animeCountdownBackend.repositories.FavoriteMediaRepository;
 import com.Toine.animeCountdownBackend.repositories.MediaInfoRepository;
+import com.Toine.animeCountdownBackend.repositories.MediaRepository;
 import com.Toine.animeCountdownBackend.repositories.NotificationSettingsRepository;
 import com.Toine.animeCountdownBackend.repositories.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,17 +30,20 @@ public class CalendarFeedService {
     private final FavoriteMediaRepository favoriteMediaRepository;
     private final MediaInfoRepository mediaInfoRepository;
     private final UserRepository userRepository;
+    private final MediaRepository mediaRepository;
     private final IcsCalendarWriter writer;
 
     public CalendarFeedService(NotificationSettingsRepository settingsRepository,
                                FavoriteMediaRepository favoriteMediaRepository,
                                MediaInfoRepository mediaInfoRepository,
                                UserRepository userRepository,
+                               MediaRepository mediaRepository,
                                @Value("${app.frontend.url:https://animelivecountdown.com}") String frontendUrl) {
         this.settingsRepository = settingsRepository;
         this.favoriteMediaRepository = favoriteMediaRepository;
         this.mediaInfoRepository = mediaInfoRepository;
         this.userRepository = userRepository;
+        this.mediaRepository = mediaRepository;
         this.writer = new IcsCalendarWriter(frontendUrl, "animelivecountdown.com");
     }
 
@@ -75,9 +79,25 @@ public class CalendarFeedService {
                 .map(settings -> writer.write(episodesFor(settings.getUserId(), now), now));
     }
 
+    /**
+     * The public calendar for one show: its next episode, with an alert at airing time. Empty only
+     * for an unknown show; a known show with nothing upcoming gets a valid calendar with no events,
+     * so subscriptions keep working between seasons.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> feedForShow(long mediaId, Instant now) {
+        return mediaRepository.findById(mediaId)
+                .map(m -> writer.write(episodesOf(List.of(m), now), now,
+                        displayTitle(m) + " · Anime Live Countdown", true));
+    }
+
     List<IcsCalendarWriter.Episode> episodesFor(Long userId, Instant now) {
+        return episodesOf(favoriteMediaRepository.findAllFavMedia(userId), now);
+    }
+
+    private List<IcsCalendarWriter.Episode> episodesOf(List<MediaEntity> media, Instant now) {
         Instant cutoff = now.minus(KEEP_AFTER_START);
-        List<MediaEntity> shows = favoriteMediaRepository.findAllFavMedia(userId).stream()
+        List<MediaEntity> shows = media.stream()
                 .filter(m -> m.getNext_Airing_At() != null && m.getNext_Airing_Episode() != null)
                 .filter(m -> m.getNext_Airing_At().isAfter(cutoff))
                 .toList();

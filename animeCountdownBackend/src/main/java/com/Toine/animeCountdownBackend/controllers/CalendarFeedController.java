@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 
 /** Public calendar feed. The secret token in the URL is the only credential. */
@@ -30,6 +31,19 @@ public class CalendarFeedController {
                         .contentType(TEXT_CALENDAR)
                         .cacheControl(CacheControl.noStore())
                         .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"anime-live-countdown.ics\"")
+                        .header("X-Robots-Tag", "noindex")
+                        .body(ics))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /** One show's calendar for visitors without an account; holds nothing private, so it may be cached. */
+    @GetMapping("/api/calendar/anime/{mediaId}.ics")
+    public ResponseEntity<String> showFeed(@PathVariable long mediaId) {
+        return calendarFeedService.feedForShow(mediaId, Instant.now())
+                .map(ics -> ResponseEntity.ok()
+                        .contentType(TEXT_CALENDAR)
+                        .cacheControl(CacheControl.maxAge(Duration.ofMinutes(15)).cachePublic())
+                        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"anime-" + mediaId + ".ics\"")
                         .header("X-Robots-Tag", "noindex")
                         .body(ics))
                 .orElseGet(() -> ResponseEntity.notFound().build());
