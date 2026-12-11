@@ -28,4 +28,9 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
     @Transactional
     @Query("DELETE FROM PushSubscriptionEntity s WHERE s.expirationTime IS NOT NULL AND s.expirationTime < :now")
     int deleteExpired(@Param("now") Instant now);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM PushSubscriptionEntity s WHERE s.endpoint = :endpoint")
+    int deleteByEndpoint(@Param("endpoint") String endpoint);
 }
