@@ -6,7 +6,6 @@ import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
 import com.Toine.animeCountdownBackend.repositories.UserRepository;
 import com.Toine.animeCountdownBackend.services.notifications.PushMessage;
-import com.Toine.animeCountdownBackend.services.notifications.WebPushCrypto;
 import com.Toine.animeCountdownBackend.services.notifications.WebPushService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -96,23 +95,8 @@ public class PushSubscriptionController {
     }
 
     private String validate(SubscriptionRequest request) {
-        if (request.endpoint() == null || request.endpoint().length() > 2048) {
-            return "Invalid subscription endpoint";
-        }
-        if (!webPushService.isAllowedEndpoint(request.endpoint())) {
-            return "Unsupported push service";
-        }
-        if (request.keys() == null || request.keys().p256dh() == null || request.keys().auth() == null) {
-            return "Subscription keys are missing";
-        }
-        try {
-            WebPushCrypto.publicKey(WebPushCrypto.b64d(request.keys().p256dh()));
-            if (WebPushCrypto.b64d(request.keys().auth()).length != 16) {
-                return "Invalid subscription keys";
-            }
-        } catch (Exception e) {
-            return "Invalid subscription keys";
-        }
-        return null;
+        return webPushService.subscriptionError(request.endpoint(),
+                request.keys() == null ? null : request.keys().p256dh(),
+                request.keys() == null ? null : request.keys().auth());
     }
 }

@@ -114,4 +114,23 @@ class WebPushServiceTest {
                 service.send(subscription("https://internal.example/x"), new PushMessage("t", "b", "/", null, null), Duration.ofMinutes(1)));
         verifyNoInteractions(http);
     }
+
+    @Test
+    void sendToReportsGoneWithoutTouchingRepository() throws Exception {
+        respond(410);
+        PushSubscriptionEntity sub = subscription("https://fcm.googleapis.com/fcm/send/gone");
+
+        assertEquals(WebPushService.Result.GONE, service.sendTo(sub.getEndpoint(), sub.getP256dh(), sub.getAuth(),
+                new PushMessage("t", "b", "/", null, null), Duration.ofMinutes(5)));
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void subscriptionErrorRejectsUnknownHost() throws Exception {
+        PushSubscriptionEntity sub = subscription("https://evil.example/x");
+        assertEquals("Unsupported push service", service.subscriptionError(sub.getEndpoint(), sub.getP256dh(), sub.getAuth()));
+        PushSubscriptionEntity ok = subscription("https://fcm.googleapis.com/fcm/send/ok");
+        assertNull(service.subscriptionError(ok.getEndpoint(), ok.getP256dh(), ok.getAuth()));
+    }
 }

@@ -117,15 +117,31 @@ public class WebPushService {
     }
 
     public Result send(PushSubscriptionEntity subscription, PushMessage message, Duration ttl) {
-        if (!isEnabled() || !isAllowedEndpoint(subscription.getEndpoint())) {
+        Result result = sendTo(subscription.getEndpoint(), subscription.getP256dh(), subscription.getAuth(), message, ttl);
+        if (result == Result.SENT) {
+            subscription.setLastSuccessAt(Instant.now());
+            subscriptionRepository.save(subscription);
+        } else if (result == Result.GONE) {
+            logger.info("Push subscription {} is gone; removing it", subscription.getId());
+            subscriptionRepository.delete(subscription);
+        }
+        return result;
+    }
+
+    /**
+     * Encrypts and posts one message to a push endpoint. Touches no repository: callers decide what
+     * to do with a subscription the push service reports as GONE (404/410).
+     */
+    public Result sendTo(String endpointUrl, String p256dh, String auth, PushMessage message, Duration ttl) {
+        if (!isEnabled() || endpointUrl == null || !isAllowedEndpoint(endpointUrl)) {
             return Result.FAILED;
         }
+        String host = URI.create(endpointUrl).getHost();
         try {
             byte[] payload = objectMapper.writeValueAsString(message).getBytes(StandardCharsets.UTF_8);
-            byte[] body = WebPushCrypto.encrypt(payload,
-                    WebPushCrypto.b64d(subscription.getP256dh()), WebPushCrypto.b64d(subscription.getAuth()));
+            byte[] body = WebPushCrypto.encrypt(payload, WebPushCrypto.b64d(p256dh), WebPushCrypto.b64d(auth));
 
-            URI endpoint = URI.create(subscription.getEndpoint());
+            URI endpoint = URI.create(endpointUrl);
             String audience = endpoint.getScheme() + "://" + endpoint.getRawAuthority();
             long expires = Instant.now().plus(VAPID_TOKEN_LIFETIME).getEpochSecond();
 
@@ -144,27 +160,45 @@ public class WebPushService {
             HttpResponse<String> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
             int status = response.statusCode();
             if (status >= 200 && status < 300) {
-                subscription.setLastSuccessAt(Instant.now());
-                subscriptionRepository.save(subscription);
                 return Result.SENT;
             }
             if (status == 404 || status == 410) {
-                logger.info("Push subscription {} is gone ({}); removing it", subscription.getId(), status);
-                subscriptionRepository.delete(subscription);
                 return Result.GONE;
             }
-            logger.warn("Push to subscription {} failed with {}: {}", subscription.getId(), status, truncate(response.body()));
+            logger.warn("Push to {} failed with {}: {}", host, status, truncate(response.body()));
             return Result.FAILED;
         } catch (JsonProcessingException | GeneralSecurityException | IllegalArgumentException e) {
-            logger.warn("Could not build push for subscription {}: {}", subscription.getId(), e.getMessage());
+            logger.warn("Could not build push for {}: {}", host, e.getMessage());
             return Result.FAILED;
         } catch (java.io.IOException e) {
-            logger.warn("Push to subscription {} failed: {}", subscription.getId(), e.getMessage());
+            logger.warn("Push to {} failed: {}", host, e.getMessage());
             return Result.FAILED;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Result.FAILED;
         }
+    }
+
+    /** Why a browser subscription can't be used, or null when it is valid. */
+    public String subscriptionError(String endpoint, String p256dh, String auth) {
+        if (endpoint == null || endpoint.length() > 2048) {
+            return "Invalid subscription endpoint";
+        }
+        if (!isAllowedEndpoint(endpoint)) {
+            return "Unsupported push service";
+        }
+        if (p256dh == null || auth == null) {
+            return "Subscription keys are missing";
+        }
+        try {
+            WebPushCrypto.publicKey(WebPushCrypto.b64d(p256dh));
+            if (WebPushCrypto.b64d(auth).length != 16) {
+                return "Invalid subscription keys";
+            }
+        } catch (Exception e) {
+            return "Invalid subscription keys";
+        }
+        return null;
     }
 
     private static String truncate(String body) {
