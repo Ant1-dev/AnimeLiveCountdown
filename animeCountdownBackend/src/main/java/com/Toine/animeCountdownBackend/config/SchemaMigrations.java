@@ -26,6 +26,21 @@ public class SchemaMigrations {
 
     static final List<String> STATEMENTS = List.of(
             // Column fallbacks in case Hibernate's ALTER failed; no-ops when the columns exist.
+            // Dedupe for pushes to devices without an account (guest_device is made by Hibernate first)
+            """
+            CREATE TABLE IF NOT EXISTS guest_push_sent (
+              device_id bigint NOT NULL REFERENCES guest_device(id) ON DELETE CASCADE,
+              media_id bigint NOT NULL,
+              episode int NOT NULL,
+              kind varchar(16) NOT NULL,
+              sent_at timestamptz NOT NULL,
+              PRIMARY KEY (device_id, media_id, episode, kind))
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_guest_push_sent_at ON guest_push_sent (sent_at)",
+            // Like every other table: no client access through Supabase's API, only this backend
+            "ALTER TABLE guest_device ENABLE ROW LEVEL SECURITY",
+            "ALTER TABLE guest_reminder ENABLE ROW LEVEL SECURITY",
+            "ALTER TABLE guest_push_sent ENABLE ROW LEVEL SECURITY",
             "ALTER TABLE reminder ADD COLUMN IF NOT EXISTS release_type varchar(8) NOT NULL DEFAULT 'JAPAN'",
             "ALTER TABLE media ADD COLUMN IF NOT EXISTS schedule_note_alert_pending boolean NOT NULL DEFAULT false",
             "ALTER TABLE release_time ADD COLUMN IF NOT EXISTS delay_alert_pending boolean NOT NULL DEFAULT false",

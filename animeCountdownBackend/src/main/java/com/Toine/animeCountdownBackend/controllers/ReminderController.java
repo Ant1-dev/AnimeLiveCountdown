@@ -1,7 +1,7 @@
 package com.Toine.animeCountdownBackend.controllers;
 
 import com.Toine.animeCountdownBackend.components.CurrentUser;
-import com.Toine.animeCountdownBackend.models.postgreEntities.FavoriteMediaEntity;
+import com.Toine.animeCountdownBackend.components.FollowEnsurer;
 import com.Toine.animeCountdownBackend.models.postgreEntities.MediaEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.ReminderEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
@@ -50,15 +50,18 @@ public class ReminderController {
     private final MediaRepository mediaRepository;
     private final UserRepository userRepository;
     private final ReleaseTimeRepository releaseTimeRepository;
+    private final FollowEnsurer followEnsurer;
 
     public ReminderController(ReminderRepository reminderRepository, FavoriteMediaRepository favoriteMediaRepository,
                               MediaRepository mediaRepository, UserRepository userRepository,
-                              ReleaseTimeRepository releaseTimeRepository) {
+                              ReleaseTimeRepository releaseTimeRepository,
+                              FollowEnsurer followEnsurer) {
         this.reminderRepository = reminderRepository;
         this.favoriteMediaRepository = favoriteMediaRepository;
         this.mediaRepository = mediaRepository;
         this.userRepository = userRepository;
         this.releaseTimeRepository = releaseTimeRepository;
+        this.followEnsurer = followEnsurer;
     }
 
     @GetMapping
@@ -112,7 +115,7 @@ public class ReminderController {
         }
 
         UserEntity userRef = userRepository.getReferenceById(user.getId());
-        ensureFollowing(userRef, media.get());
+        followEnsurer.ensure(userRef, media.get());
 
         ReminderEntity reminder = reminderRepository.findByUser_IdAndMediaId(user.getId(), mediaId).orElseGet(() -> {
             ReminderEntity created = new ReminderEntity();
@@ -143,21 +146,6 @@ public class ReminderController {
         }
         reminderRepository.deleteByUserAndMedia(user.getId(), mediaId);
         return ResponseEntity.noContent().build();
-    }
-
-    private void ensureFollowing(UserEntity user, MediaEntity media) {
-        if (favoriteMediaRepository.existsByUserIdAndMediaId(user.getId(), media.getId())) {
-            return;
-        }
-        FavoriteMediaEntity favorite = new FavoriteMediaEntity();
-        favorite.setUser(user);
-        favorite.setMedia(media);
-        favorite.setAddedDate(Instant.now());
-        try {
-            favoriteMediaRepository.save(favorite);
-        } catch (DataIntegrityViolationException ignored) {
-            // Already followed (concurrent request)
-        }
     }
 
     /** Per show, the release types it has times for: always JAPAN, plus SUB/DUB when synced. */

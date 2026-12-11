@@ -1,7 +1,5 @@
 package com.Toine.animeCountdownBackend.services.notifications;
 
-import com.Toine.animeCountdownBackend.utils.Slugs;
-import com.Toine.animeCountdownBackend.models.postgreEntities.NotificationEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.NotificationSettingsEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.ReminderEntity;
 import com.Toine.animeCountdownBackend.repositories.NotificationRepository;
@@ -85,38 +83,25 @@ public class ReminderDispatchService {
     }
 
     private boolean deliver(ReminderCandidate c, Instant now) {
-        String title = c.displayTitle();
-        ReleaseTimes.Stream stream = ReleaseTimes.primaryStream(c.streamsJson()).orElse(null);
-        String message = DueEpisodeSelector.describe(c.episode(), c.airingAt(), now,
-                DueEpisodeSelector.versionLabel(c.releaseType()), stream == null ? null : stream.label());
-        String kind = NotificationEntity.episodeKind(c.releaseType());
+        EpisodePush push = EpisodePush.of(c, now);
+        PushMessage pm = push.message();
+        ReleaseTimes.Stream stream = EpisodePush.stream(c);
         String streamUrl = stream == null ? null : truncate(stream.url(), 1024);
 
         int inserted = notificationRepository.insertEpisodeIfAbsent(c.userId(), c.mediaId(), c.episode(),
-                c.airingAt(), now, truncate(title, 255), truncate(message, 255), truncate(c.coverImageUrl(), 1024),
-                kind, streamUrl);
+                c.airingAt(), now, truncate(pm.title(), 255), truncate(pm.body(), 255), truncate(c.coverImageUrl(), 1024),
+                push.kind(), streamUrl);
         if (inserted == 0) {
             return false; // Already notified about this episode in this version
         }
 
-        String path = Slugs.animePath(c.mediaId(), title);
         if (c.pushEnabled() && webPushService.isEnabled()) {
-            // Keep it queued for an offline device until an hour after airing, then let it drop
-            Duration ttl = Duration.between(now, c.airingAt().plus(Duration.ofHours(1)));
-            if (ttl.compareTo(Duration.ofMinutes(5)) < 0) {
-                ttl = Duration.ofMinutes(5);
-            }
-            String tag = "m" + c.mediaId() + "e" + c.episode() + switch (kind) {
-                case NotificationEntity.KIND_EPISODE_SUB -> "s";
-                case NotificationEntity.KIND_EPISODE_DUB -> "d";
-                default -> "";
-            };
-            webPushService.sendToUser(c.userId(), new PushMessage(title, message, path, c.coverImageUrl(), tag), ttl);
+            webPushService.sendToUser(c.userId(), pm, push.ttl());
         }
         if (c.discordEnabled() && discordWebhookService.isEnabled()) {
-            String description = stream == null ? message
-                    : message + "\n[Watch on " + stream.label() + "](" + stream.url() + ")";
-            sendDiscord(c.userId(), title, description, frontendUrl + path, c.coverImageUrl(), c.airingAt());
+            String description = stream == null ? pm.body()
+                    : pm.body() + "\n[Watch on " + stream.label() + "](" + stream.url() + ")";
+            sendDiscord(c.userId(), pm.title(), description, frontendUrl + pm.url(), c.coverImageUrl(), c.airingAt());
         }
         return true;
     }

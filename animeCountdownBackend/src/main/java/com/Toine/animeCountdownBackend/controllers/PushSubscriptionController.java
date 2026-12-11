@@ -4,9 +4,9 @@ import com.Toine.animeCountdownBackend.components.CurrentUser;
 import com.Toine.animeCountdownBackend.models.postgreEntities.PushSubscriptionEntity;
 import com.Toine.animeCountdownBackend.models.postgreEntities.UserEntity;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
+import com.Toine.animeCountdownBackend.services.notifications.GuestDeviceService;
 import com.Toine.animeCountdownBackend.repositories.UserRepository;
 import com.Toine.animeCountdownBackend.services.notifications.PushMessage;
-import com.Toine.animeCountdownBackend.services.notifications.WebPushCrypto;
 import com.Toine.animeCountdownBackend.services.notifications.WebPushService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -32,12 +32,14 @@ public class PushSubscriptionController {
     private final PushSubscriptionRepository subscriptionRepository;
     private final UserRepository userRepository;
     private final WebPushService webPushService;
+    private final GuestDeviceService guestDeviceService;
 
     public PushSubscriptionController(PushSubscriptionRepository subscriptionRepository, UserRepository userRepository,
-                                      WebPushService webPushService) {
+                                      WebPushService webPushService, GuestDeviceService guestDeviceService) {
         this.subscriptionRepository = subscriptionRepository;
         this.userRepository = userRepository;
         this.webPushService = webPushService;
+        this.guestDeviceService = guestDeviceService;
     }
 
     @PostMapping("/subscribe")
@@ -54,6 +56,9 @@ public class PushSubscriptionController {
             return ResponseEntity.badRequest().body(Map.of("error", error));
         }
 
+        // A guest device on this browser moves into the account first (its reminders, not just the endpoint)
+        guestDeviceService.claimByEndpoint(user.getId(), request.endpoint());
+
         // Upsert by endpoint: the same browser may re-subscribe or switch accounts
         PushSubscriptionEntity subscription = subscriptionRepository.findByEndpoint(request.endpoint())
                 .orElseGet(PushSubscriptionEntity::new);
@@ -64,6 +69,16 @@ public class PushSubscriptionController {
         subscription.setExpirationTime(request.expirationTime() == null ? null : Instant.ofEpochMilli(request.expirationTime()));
         subscriptionRepository.save(subscription);
         return ResponseEntity.ok(Map.of("subscribed", true));
+    }
+
+    /** Moves this browser's reminders without an account (sent as X-Device-Key) into the account. */
+    @PostMapping("/claim-device")
+    public ResponseEntity<?> claimDevice(@RequestHeader(value = "X-Device-Key", required = false) String key) {
+        UserEntity user = CurrentUser.get();
+        if (user == null) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(Map.of("claimed", guestDeviceService.claim(user.getId(), key)));
     }
 
     @PostMapping("/unsubscribe")
@@ -96,23 +111,8 @@ public class PushSubscriptionController {
     }
 
     private String validate(SubscriptionRequest request) {
-        if (request.endpoint() == null || request.endpoint().length() > 2048) {
-            return "Invalid subscription endpoint";
-        }
-        if (!webPushService.isAllowedEndpoint(request.endpoint())) {
-            return "Unsupported push service";
-        }
-        if (request.keys() == null || request.keys().p256dh() == null || request.keys().auth() == null) {
-            return "Subscription keys are missing";
-        }
-        try {
-            WebPushCrypto.publicKey(WebPushCrypto.b64d(request.keys().p256dh()));
-            if (WebPushCrypto.b64d(request.keys().auth()).length != 16) {
-                return "Invalid subscription keys";
-            }
-        } catch (Exception e) {
-            return "Invalid subscription keys";
-        }
-        return null;
+        return webPushService.subscriptionError(request.endpoint(),
+                request.keys() == null ? null : request.keys().p256dh(),
+                request.keys() == null ? null : request.keys().auth());
     }
 }

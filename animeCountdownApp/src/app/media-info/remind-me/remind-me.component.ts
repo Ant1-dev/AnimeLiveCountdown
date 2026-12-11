@@ -1,11 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../auth/auth.service';
-import { SignInComponent } from '../../header/sign-in/sign-in.component';
 import { AnalyticsService } from '../../services/analytics.service';
 import { CalendarSubsStore } from '../../services/calendar-subs.store';
+import { GuestPushService } from '../../services/notifications/guest-push.service';
 import { ReminderDialogService } from '../../services/notifications/reminder-dialog.service';
 import { ReminderService } from '../../services/notifications/reminder.service';
 import { IconComponent } from '../../shared-components/icon/icon.component';
@@ -18,8 +17,8 @@ function feedAddress(mediaId: number): string {
 
 /**
  * The page's main call to action under the countdown. Signed-out visitors get a calendar
- * subscription for the show (no account needed) or a sign-in prompt; signed-in users get the
- * reminder dialog (push / Discord).
+ * subscription for the show or a phone (push) reminder, both without an account; signed-in users
+ * get the reminder dialog (push / Discord).
  */
 @Component({
   selector: 'app-remind-me',
@@ -36,7 +35,7 @@ export class RemindMeComponent {
   private auth = inject(AuthService);
   private reminders = inject(ReminderService);
   private reminderDialog = inject(ReminderDialogService);
-  private dialog = inject(MatDialog);
+  private guestPush = inject(GuestPushService);
   private analytics = inject(AnalyticsService);
   private calendarSubs = inject(CalendarSubsStore);
   private isBrowser = injectIsBrowser();
@@ -47,7 +46,8 @@ export class RemindMeComponent {
 
   protected isSet = computed(() => {
     this.subscribedHere();
-    return this.signedIn() ? this.hasReminder() : this.calendarSubs.has(this.mediaId());
+    const id = this.mediaId();
+    return this.signedIn() ? this.hasReminder() : this.calendarSubs.has(id) || this.guestPush.has(id);
   });
   protected label = computed(() => (this.isSet() ? 'Reminder set ✓' : `Remind me when Ep ${this.episode()} airs`));
   protected webcalUrl = computed(() => 'webcal://' + feedAddress(this.mediaId()));
@@ -59,6 +59,11 @@ export class RemindMeComponent {
       const id = this.mediaId();
       if (!this.isBrowser || !this.signedIn()) return;
       untracked(() => this.loadReminder(id));
+    });
+    // A signed-out visitor's phone reminders from this browser
+    effect(() => {
+      if (!this.isBrowser || this.signedIn()) return;
+      untracked(() => this.loadGuestReminders());
     });
   }
 
@@ -80,9 +85,16 @@ export class RemindMeComponent {
     this.analytics.track('calendar_subscribe', { media_id: this.mediaId(), calendar });
   }
 
-  protected signIn(): void {
-    this.analytics.track('sign_in_prompt', { source: 'reminder_menu' });
-    this.dialog.open(SignInComponent, { panelClass: 'sign-in-panel' });
+  /** No account: the reminder dialog in phone-only mode. */
+  protected openPhone(): void {
+    this.reminderDialog
+      .open({ mediaId: this.mediaId(), title: this.title(), nextEpisode: this.episode() })
+      .subscribe({ complete: () => this.loadGuestReminders() });
+  }
+
+  private loadGuestReminders(): void {
+    if (!this.guestPush.hasDevice()) return;
+    this.guestPush.loadReminders().catch(() => undefined);
   }
 
   private loadReminder(id: number): void {

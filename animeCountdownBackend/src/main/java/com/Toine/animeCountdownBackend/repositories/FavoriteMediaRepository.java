@@ -43,4 +43,16 @@ public interface FavoriteMediaRepository extends JpaRepository<FavoriteMediaEnti
 
     @Query("SELECT fm FROM FavoriteMediaEntity fm JOIN FETCH fm.media WHERE fm.user.id = :userId AND fm.media.id IN :mediaIds")
     List<FavoriteMediaEntity> findFollows(@Param("userId") Long userId, @Param("mediaIds") Collection<Long> mediaIds);
+
+    /**
+     * Follows a show unless already followed. Conflict-safe (ON CONFLICT DO NOTHING), so it never
+     * aborts a surrounding transaction when a concurrent request inserts the same follow.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+            INSERT INTO favmedia (user_id, media_id, added_date) VALUES (:userId, :mediaId, :addedAt)
+            ON CONFLICT (user_id, media_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("userId") Long userId, @Param("mediaId") Long mediaId, @Param("addedAt") Instant addedAt);
 }
