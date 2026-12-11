@@ -1,7 +1,9 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { AuthService } from '../../auth/auth.service';
+import { FollowingService } from '../following.service';
 import { ReleaseType } from '../../models/notification.model';
 import { injectIsBrowser } from '../../shared/platform';
 
@@ -28,6 +30,21 @@ export class GuestPushService {
   private list = signal<GuestReminder[]>([]);
 
   readonly reminders = this.list.asReadonly();
+
+  constructor() {
+    if (!this.isBrowser) return;
+    const auth = inject(AuthService);
+    const following = inject(FollowingService);
+    // Signing in moves this browser's reminders (and the shows they follow) into the account
+    effect(() => {
+      if (!auth.user() || !this.hasDevice()) return;
+      untracked(() => {
+        this.claim()
+          .then(() => following.load().subscribe({ error: () => undefined }))
+          .catch(() => undefined); // Kept for the next sign-in; the reminders still fire meanwhile
+      });
+    });
+  }
 
   hasDevice(): boolean {
     return this.key() !== null;

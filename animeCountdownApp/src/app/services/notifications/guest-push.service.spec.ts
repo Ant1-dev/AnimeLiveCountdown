@@ -1,4 +1,8 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { AuthService } from '../../auth/auth.service';
+import { FollowingService } from '../following.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { environment } from '../../../environments/environment';
@@ -8,10 +12,21 @@ describe('GuestPushService', () => {
   const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } } as PushSubscriptionJSON;
   let service: GuestPushService;
   let http: HttpTestingController;
+  let user: ReturnType<typeof signal<object | null>>;
+  let following: { load: jasmine.Spy };
 
   beforeEach(() => {
     localStorage.removeItem(DEVICE_KEY);
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    user = signal<object | null>(null);
+    following = { load: jasmine.createSpy('load').and.returnValue(of([])) };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { user } },
+        { provide: FollowingService, useValue: following },
+      ],
+    });
     service = TestBed.inject(GuestPushService);
     http = TestBed.inject(HttpTestingController);
   });
@@ -84,5 +99,17 @@ describe('GuestPushService', () => {
     expect(req.request.headers.get('X-Device-Key')).toBe('k2');
     req.flush({ mediaId: 10, leadMinutes: 0, releaseType: 'JAPAN' });
     await saved;
+  });
+  it('claimsOnSignIn', async () => {
+    localStorage.setItem(DEVICE_KEY, 'k1');
+    TestBed.tick();
+    http.expectNone(environment.apiUrl + 'auth/push/claim-device');
+
+    user.set({ id: 1 });
+    TestBed.tick();
+    http.expectOne(environment.apiUrl + 'auth/push/claim-device').flush({ claimed: 2 });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(localStorage.getItem(DEVICE_KEY)).toBeNull();
+    expect(following.load).toHaveBeenCalled();
   });
 });
