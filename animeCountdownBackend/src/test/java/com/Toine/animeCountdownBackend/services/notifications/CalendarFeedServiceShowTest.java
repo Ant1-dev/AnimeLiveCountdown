@@ -50,6 +50,8 @@ class CalendarFeedServiceShowTest {
         String ics = service.feedForShow(7L, NOW).orElseThrow();
         assertTrue(ics.contains("SUMMARY:Frieren - Episode 10"));
         assertTrue(ics.contains("X-WR-CALNAME:Frieren · Anime Live Countdown"));
+        assertTrue(ics.contains("X-WR-CALDESC:New episodes of Frieren"));
+        assertFalse(ics.contains("shows you follow"));
         assertTrue(ics.contains("BEGIN:VALARM"));
     }
 

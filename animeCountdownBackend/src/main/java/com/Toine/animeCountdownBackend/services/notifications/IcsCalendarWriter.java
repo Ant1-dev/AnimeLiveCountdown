@@ -31,15 +31,16 @@ public final class IcsCalendarWriter {
     }
 
     public String write(List<Episode> episodes, Instant now) {
-        return write(episodes, now, "Anime Live Countdown", false);
+        return write(episodes, now, "Anime Live Countdown", "Upcoming episodes of the shows you follow", false);
     }
 
     /**
      * @param calendarName  shown as the calendar's name in calendar apps
+     * @param description   the calendar's description
      * @param alarmAtStart  adds an alert at airing time to each episode (apps that ignore alerts in
      *                      subscribed calendars, like Google Calendar, use their own defaults)
      */
-    public String write(List<Episode> episodes, Instant now, String calendarName, boolean alarmAtStart) {
+    public String write(List<Episode> episodes, Instant now, String calendarName, String description, boolean alarmAtStart) {
         StringBuilder out = new StringBuilder();
         line(out, "BEGIN:VCALENDAR");
         line(out, "VERSION:2.0");
@@ -47,7 +48,7 @@ public final class IcsCalendarWriter {
         line(out, "CALSCALE:GREGORIAN");
         line(out, "METHOD:PUBLISH");
         line(out, "X-WR-CALNAME:" + escape(calendarName));
-        line(out, "X-WR-CALDESC:" + escape("Upcoming episodes of the shows you follow"));
+        line(out, "X-WR-CALDESC:" + escape(description));
         line(out, "REFRESH-INTERVAL;VALUE=DURATION:PT1H");
         line(out, "X-PUBLISHED-TTL:PT1H");
 

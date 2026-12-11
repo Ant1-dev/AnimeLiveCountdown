@@ -241,21 +241,58 @@
 }
 
 @media (max-width: 768px) {
+  /* Phones: a small cover beside the title, so the countdown and Remind me button are on the first
+     screen. .media-info's children join the grid; everything after the title spans both columns. */
   .content-body {
-    grid-template-columns: 1fr;
-    margin-top: -60px;
+    grid-template-columns: 96px 1fr;
+    gap: 0 14px;
+    padding: 20px 16px;
+    margin-top: -48px;
+  }
+
+  .media-info {
+    display: contents;
+  }
+
+  .media-info > * {
+    grid-column: 1 / -1;
+    margin-top: 12px;
+  }
+
+  .media-info > .title {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    margin: 0;
   }
 
   .poster {
-    /* A definite width: with only max-width + auto margins the grid item shrank to fit the image, so
-       the poster (and everything below it) changed size as the cover loaded */
-    width: 200px;
-    max-width: 100%;
-    margin: 0 auto;
+    /* A definite width so the layout doesn't shift as the cover loads */
+    width: 96px;
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .poster .score-container {
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .poster .progress-bar-container,
+  .poster > span {
+    display: none;
+  }
+
+  .english-title {
+    font-size: 1.5rem;
+  }
+
+  .title .share {
+    margin-top: 8px;
   }
 
   .banner-container {
-    height: 200px;
+    height: 160px;
   }
 
   .description {

@@ -67,7 +67,7 @@ class IcsCalendarWriterTest {
     void showCalendarHasNameAndAlarm() {
         String ics = writer.write(List.of(
                 new IcsCalendarWriter.Episode(1L, 5, "Frieren", Instant.parse("2026-11-13T15:00:00Z"), 24)),
-                NOW, "Frieren · Anime Live Countdown", true);
+                NOW, "Frieren · Anime Live Countdown", "New episodes of Frieren", true);
 
         assertTrue(ics.contains("\r\nX-WR-CALNAME:Frieren · Anime Live Countdown\r\n"));
         assertTrue(ics.contains("\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Frieren - Episode 5\r\nTRIGGER:PT0M\r\nEND:VALARM\r\nEND:VEVENT\r\n"));
@@ -75,7 +75,7 @@ class IcsCalendarWriterTest {
 
     @Test
     void calendarNameIsEscaped() {
-        String ics = writer.write(List.of(), NOW, "A, B; C · Anime Live Countdown", true);
+        String ics = writer.write(List.of(), NOW, "A, B; C · Anime Live Countdown", "d", true);
         assertTrue(ics.contains("\r\nX-WR-CALNAME:A\\, B\\; C · Anime Live Countdown\r\n"));
     }
 

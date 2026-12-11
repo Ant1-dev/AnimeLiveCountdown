@@ -88,7 +88,7 @@ public class CalendarFeedService {
     public Optional<String> feedForShow(long mediaId, Instant now) {
         return mediaRepository.findById(mediaId)
                 .map(m -> writer.write(episodesOf(List.of(m), now), now,
-                        displayTitle(m) + " · Anime Live Countdown", true));
+                        displayTitle(m) + " · Anime Live Countdown", "New episodes of " + displayTitle(m), true));
     }
 
     List<IcsCalendarWriter.Episode> episodesFor(Long userId, Instant now) {
