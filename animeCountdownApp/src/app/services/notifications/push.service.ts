@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../auth/auth.service';
+import { GuestPushService } from './guest-push.service';
 import { NotificationService } from './notification.service';
 
 export type PushState = 'unsupported' | 'unavailable' | 'denied' | 'off' | 'on';
@@ -18,6 +19,7 @@ export class PushService {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private notifications = inject(NotificationService);
+  private guestPush = inject(GuestPushService);
   private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /** Whether this browser can do Web Push at all (iOS Safari only can once installed). */
@@ -72,7 +74,11 @@ export class PushService {
       userVisibleOnly: true,
       applicationServerKey: base64UrlToBytes(config.vapidPublicKey),
     });
-    await firstValueFrom(this.http.post(environment.apiUrl + 'auth/push/subscribe', subscription.toJSON()));
+    if (this.auth.user()) {
+      await firstValueFrom(this.http.post(environment.apiUrl + 'auth/push/subscribe', subscription.toJSON()));
+    } else {
+      await this.guestPush.register(subscription.toJSON());
+    }
     this.state.set('on');
     return 'on';
   }

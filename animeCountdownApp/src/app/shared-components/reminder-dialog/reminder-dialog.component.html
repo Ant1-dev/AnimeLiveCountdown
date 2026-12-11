@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>{{ existing() ? 'Edit reminder' : 'Add reminder' }}</h2>
+<h2 mat-dialog-title>{{ hasReminder() ? 'Edit reminder' : 'Add reminder' }}</h2>
 <mat-dialog-content>
   <p class="subtitle">
     {{ data.title }}@if (data.nextEpisode) {<span> · next is episode {{ data.nextEpisode }}</span>}
@@ -38,40 +38,61 @@
       </select>
     </label>
 
-    <fieldset class="channels">
-      <legend class="label">Where</legend>
-      <label class="check disabled">
-        <input type="checkbox" checked disabled />
-        <span>Notification bell on this site</span>
-      </label>
-
-      @if (pushAvailable()) {
-        <label class="check">
-          <input type="checkbox" [ngModel]="pushChosen()" (ngModelChange)="pushChosen.set($event)" name="push" />
-          <span>Browser notification</span>
-        </label>
-        @if (pushBlocked() && pushChosen()) {
-          <p class="hint warn">Notifications are blocked for this site. Allow them in your browser's site settings, then save again.</p>
-        } @else if (push.state() !== 'on' && pushChosen()) {
-          <p class="hint">Your browser will ask for permission when you save.</p>
+    @if (guest) {
+      <fieldset class="channels">
+        <legend class="label">Where</legend>
+        @if (push.supported) {
+          <label class="check disabled">
+            <input type="checkbox" checked disabled />
+            <span>Browser notification</span>
+          </label>
+          @if (pushBlocked()) {
+            <p class="hint warn">Notifications are blocked for this site. Allow them in your browser's site settings, then save again.</p>
+          } @else if (push.state() !== 'on') {
+            <p class="hint">Your browser will ask for permission when you save. No account needed.</p>
+          }
+        } @else if (install.showIosHint()) {
+          <p class="hint">For notifications on iPhone or iPad, add this site to your Home Screen (Share → Add to Home Screen) and open it from there.</p>
+        } @else {
+          <p class="hint warn">This browser can't show notifications. Try Chrome, Edge or Firefox, or Safari on a Mac.</p>
         }
-      } @else if (config()?.pushEnabled && install.showIosHint()) {
-        <p class="hint">For notifications on iPhone or iPad, add this site to your Home Screen (Share → Add to Home Screen) and open it from there.</p>
-      }
-
-      @if (config()?.discordEnabled) {
-        <label class="check" [class.disabled]="!discordWebhookSet()">
-          <input type="checkbox" [disabled]="!discordWebhookSet()"
-                 [ngModel]="discordChosen()" (ngModelChange)="discordChosen.set($event)" name="discord" />
-          <span>Discord</span>
+      </fieldset>
+    } @else {
+      <fieldset class="channels">
+        <legend class="label">Where</legend>
+        <label class="check disabled">
+          <input type="checkbox" checked disabled />
+          <span>Notification bell on this site</span>
         </label>
-        @if (!discordWebhookSet()) {
-          <p class="hint">Add a Discord webhook in <a routerLink="/notifications" mat-dialog-close>reminder settings</a> to use Discord.</p>
-        }
-      }
-    </fieldset>
 
-    @if (!existing()) {
+        @if (pushAvailable()) {
+          <label class="check">
+            <input type="checkbox" [ngModel]="pushChosen()" (ngModelChange)="pushChosen.set($event)" name="push" />
+            <span>Browser notification</span>
+          </label>
+          @if (pushBlocked() && pushChosen()) {
+            <p class="hint warn">Notifications are blocked for this site. Allow them in your browser's site settings, then save again.</p>
+          } @else if (push.state() !== 'on' && pushChosen()) {
+            <p class="hint">Your browser will ask for permission when you save.</p>
+          }
+        } @else if (config()?.pushEnabled && install.showIosHint()) {
+          <p class="hint">For notifications on iPhone or iPad, add this site to your Home Screen (Share → Add to Home Screen) and open it from there.</p>
+        }
+
+        @if (config()?.discordEnabled) {
+          <label class="check" [class.disabled]="!discordWebhookSet()">
+            <input type="checkbox" [disabled]="!discordWebhookSet()"
+                   [ngModel]="discordChosen()" (ngModelChange)="discordChosen.set($event)" name="discord" />
+            <span>Discord</span>
+          </label>
+          @if (!discordWebhookSet()) {
+            <p class="hint">Add a Discord webhook in <a routerLink="/notifications" mat-dialog-close>reminder settings</a> to use Discord.</p>
+          }
+        }
+      </fieldset>
+    }
+
+    @if (!hasReminder()) {
       <p class="hint">Setting a reminder also adds the show to your favorites.</p>
     }
   }
@@ -81,7 +102,7 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions>
-  @if (existing()) {
+  @if (hasReminder()) {
     <button type="button" class="btn danger" (click)="remove()" [disabled]="saving()">Remove reminder</button>
   }
   <span class="spacer"></span>
