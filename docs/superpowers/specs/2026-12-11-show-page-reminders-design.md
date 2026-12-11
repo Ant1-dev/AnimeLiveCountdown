@@ -74,6 +74,18 @@ The open choice was what "Remind me" does for someone who isn't signed in:
 
 - **Where:** directly under the countdown, as `Remind me when Ep {N} airs`. It shows only when
   the page has an upcoming episode.
+- **Hard to miss.** The user asked that it be obvious this feature exists, or nobody will use it.
+  - **The button is the page's main action:** a large filled button in the site accent colour,
+    with a bell icon, the full width of the countdown box. It's at least 48px tall, the largest
+    button on the page, and the only filled accent button near the countdown, so nothing competes
+    with it.
+  - **A helper line sits under it:** `Get an alert for every new episode. No account needed.` For
+    signed-in users it reads: `Get a notification when each new episode airs.`
+  - **It's visible straight away.** On a phone (375px wide) the countdown and the button are both
+    in the first screen, with no scrolling. This gets checked in the browser.
+  - **Once a visitor has subscribed or set a reminder,** the button changes to a quieter
+    `Reminder set ✓` state, outlined rather than filled. For calendar subscribers this state is
+    remembered in the browser, per show. Clicking it opens the same menu again.
 - **Signed in:** opens the existing reminder dialog (`ReminderDialogService`).
 - **Signed out:** opens a small menu with:
   1. **Google Calendar.** Opens
