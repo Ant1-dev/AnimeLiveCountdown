@@ -1,0 +1,57 @@
+.remind-me {
+  margin-top: 16px;
+}
+
+/* The page's main action: the largest, only filled accent button near the countdown */
+.remind-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgb(var(--accent-rgb) / 0.35);
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.remind-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgb(var(--accent-rgb) / 0.45);
+}
+
+.remind-button:focus-visible {
+  outline: 3px solid var(--text-strong);
+  outline-offset: 2px;
+}
+
+/* Once set: quieter, outlined */
+.remind-button.is-set {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.hint {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remind-button {
+    transition: none;
+  }
+  .remind-button:hover {
+    transform: none;
+  }
+}

@@ -68,21 +68,45 @@
       </div>
       }
 
-      @if (mediaDetails().airingat) {
-      <div class="airing-info">
-        @if (mediaDetails().status === 'RELEASING') {
-        <div class="next-episode">
-          <span class="ep-label"
-            >Next episode:
-            <div class="ep-number">{{ mediaDetails().nextepisode }}</div></span
-          >
-          <span class="airing-at">{{
-            mediaDetails().airingat | date : "MMM d, h:mm a"
-          }}</span>
+      <!-- Countdown first: it is what searchers came for -->
+      <div class="countdown-container">
+        @if (timeRemaining(); as remaining) {
+        <div class="countdown-header">
+          Episode {{ mediaDetails().nextepisode }}
+          <span class="countdown-date">{{ mediaDetails().airingat | date : "EEE, MMM d, h:mm a" }}</span>
         </div>
+        <div class="countdown-timer">
+          <div class="countdown-item">
+            <div class="countdown-value">{{ remaining.days }}</div>
+            <div class="countdown-label">Days</div>
+          </div>
+          <div class="countdown-item">
+            <div class="countdown-value">
+              {{ remaining.hours | number : "2.0-0" }}
+            </div>
+            <div class="countdown-label">Hours</div>
+          </div>
+          <div class="countdown-item">
+            <div class="countdown-value">
+              {{ remaining.minutes | number : "2.0-0" }}
+            </div>
+            <div class="countdown-label">Minutes</div>
+          </div>
+          <div class="countdown-item">
+            <div class="countdown-value" style="color: var(--accent)">
+              {{ remaining.seconds | number : "2.0-0" }}
+            </div>
+            <div class="countdown-label">Seconds</div>
+          </div>
+        </div>
+        <app-remind-me [mediaId]="mediaDetails().id" [title]="displayTitle()" [episode]="mediaDetails().nextepisode" />
+        } @else if (mediaDetails().status != 'RELEASING') {
+        <h2 class="countdown-message">Countdown data not available</h2>
+        } @else if (mediaDetails().status == 'RELEASING' && timeRemaining() == null) {
+          <h2 class="countdown-message">This anime is out now</h2>
         }
       </div>
-      }
+
       @if (mediaDetails().genres) {
       <div class="genres-container">
         <h2 class="info-heading">
@@ -132,41 +156,6 @@
       </div>
     </div>
   </div>
-</div>
-
-<!-- Countdown container -->
-<div class="countdown-container">
-  @if (timeRemaining(); as remaining) {
-  <div class="countdown-header">Next Episode Countdown</div>
-  <div class="countdown-timer">
-    <div class="countdown-item">
-      <div class="countdown-value">{{ remaining.days }}</div>
-      <div class="countdown-label">Days</div>
-    </div>
-    <div class="countdown-item">
-      <div class="countdown-value">
-        {{ remaining.hours | number : "2.0-0" }}
-      </div>
-      <div class="countdown-label">Hours</div>
-    </div>
-    <div class="countdown-item">
-      <div class="countdown-value">
-        {{ remaining.minutes | number : "2.0-0" }}
-      </div>
-      <div class="countdown-label">Minutes</div>
-    </div>
-    <div class="countdown-item">
-      <div class="countdown-value" style="color: var(--accent)">
-        {{ remaining.seconds | number : "2.0-0" }}
-      </div>
-      <div class="countdown-label">Seconds</div>
-    </div>
-  </div>
-  } @else if (mediaDetails().status != 'RELEASING') {
-  <h2 class="countdown-message">Countdown data not available</h2>
-  } @else if (mediaDetails().status == 'RELEASING' && timeRemaining() == null) {
-    <h2 class="countdown-message">This anime is out now</h2>
-  }
 </div>
 
 @if (mediaDetails().id) {

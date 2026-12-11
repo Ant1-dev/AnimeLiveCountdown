@@ -18,6 +18,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { filter, switchMap } from 'rxjs';
 import { CommonModule, Location, NgOptimizedImage } from '@angular/common';
 import { Skeleton } from 'primeng/skeleton';
+import { RemindMeComponent } from './remind-me/remind-me.component';
 import { FollowControlsComponent } from './follow-controls/follow-controls.component';
 import { WhereToWatchComponent } from './where-to-watch/where-to-watch.component';
 import { ScheduleNote } from '../models/schedule-note.model';
@@ -43,7 +44,7 @@ type LoadState = 'loading' | 'ready' | 'not-found' | 'unavailable';
 
 @Component({
   selector: 'app-media-info',
-  imports: [OptimizedImagePipe, CommonModule, Skeleton, NgOptimizedImage, RouterLink, FollowControlsComponent, WhereToWatchComponent, ScheduleNoteBadgeComponent, ShareButtonComponent, EpisodeReactionsComponent, TrailerComponent, WatchOrderComponent, ReleaseTimesComponent, IconComponent],
+  imports: [OptimizedImagePipe, CommonModule, Skeleton, NgOptimizedImage, RouterLink, FollowControlsComponent, WhereToWatchComponent, ScheduleNoteBadgeComponent, ShareButtonComponent, EpisodeReactionsComponent, TrailerComponent, WatchOrderComponent, ReleaseTimesComponent, IconComponent, RemindMeComponent],
   templateUrl: './media-info.component.html',
   styleUrl: './media-info.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

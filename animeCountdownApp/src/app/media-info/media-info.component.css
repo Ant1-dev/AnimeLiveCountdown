@@ -123,39 +123,6 @@
   font-size: 1rem;
 }
 
-/* Airing info */
-.airing-info {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.next-episode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.ep-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 1.2rem;
-  white-space: nowrap;
-}
-
-.ep-number {
-  font-weight: 600;
-  color: var(--accent);
-  display: inline;
-}
-
-.airing-at {
-  font-size: 1.1rem;
-  margin-left: 5px;
-}
-
 /* Description */
 .description {
   color: var(--text-secondary);
@@ -203,21 +170,33 @@
 }
 
 /* Countdown section */
+/* Sits right under the title: the countdown and the Remind me button are what searchers came for */
 .countdown-container {
   background-color: var(--bg-card);
   border-radius: 12px;
-  padding: 15px;
-  margin: 20px auto;
-  max-width: 1200px;
+  padding: 16px;
+  margin: 16px 0;
+  max-width: 560px;
   box-shadow: 0 8px 30px var(--shadow-color);
 }
 
 .countdown-header {
-  font-size: 1.4rem;
-  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 1.25rem;
+  font-weight: 700;
   color: var(--text-strong);
-  margin-bottom: 15px;
+  margin-bottom: 12px;
   text-align: center;
+}
+
+.countdown-date {
+  font-size: 0.95rem;
+  font-weight: 500;
+  opacity: 0.8;
 }
 
 .countdown-timer {
@@ -283,18 +262,6 @@
     max-width: 100%;
   }
 
-  .next-episode {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
-  }
-  
-  .airing-at {
-    margin-left: 0;
-    margin-top: 5px;
-    display: block;
-  }
-  
   .countdown-timer {
     flex-wrap: wrap;
   }

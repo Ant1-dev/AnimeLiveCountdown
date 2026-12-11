@@ -1,0 +1,22 @@
+@if (episode() != null) {
+<div class="remind-me">
+  @if (signedIn()) {
+  <button type="button" class="remind-button" [class.is-set]="isSet()" (click)="openReminder()">
+    <app-icon name="bell" [size]="22" />
+    <span>{{ label() }}</span>
+  </button>
+  <p class="hint">Get a notification when each new episode airs.</p>
+  } @else {
+  <button type="button" class="remind-button" [class.is-set]="isSet()" [matMenuTriggerFor]="calendarMenu" (click)="trackOpen()">
+    <app-icon name="bell" [size]="22" />
+    <span>{{ label() }}</span>
+  </button>
+  <p class="hint">Get an alert for every new episode. No account needed.</p>
+  <mat-menu #calendarMenu="matMenu" xPosition="after">
+    <a mat-menu-item [href]="googleUrl()" target="_blank" rel="noopener" (click)="subscribed('google')">Google Calendar</a>
+    <a mat-menu-item [href]="webcalUrl()" (click)="subscribed('apple_outlook')">Apple or Outlook calendar</a>
+    <button mat-menu-item type="button" (click)="signIn()">Sign in for phone notifications</button>
+  </mat-menu>
+  }
+</div>
+}
