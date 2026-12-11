@@ -4,7 +4,6 @@ import com.Toine.animeCountdownBackend.services.notifications.CalendarFeedServic
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,7 +18,7 @@ class CalendarFeedControllerTest {
 
     @Test
     void showFeedIsPublicCacheableCalendar() {
-        when(service.feedForShow(eq(7L), any())).thenReturn(Optional.of("BEGIN:VCALENDAR"));
+        when(service.feedForShow(eq(7L), any())).thenReturn("BEGIN:VCALENDAR");
         ResponseEntity<String> response = controller.showFeed(7L);
         assertEquals(200, response.getStatusCode().value());
         assertEquals("text/calendar;charset=UTF-8", response.getHeaders().getContentType().toString());
@@ -28,8 +27,13 @@ class CalendarFeedControllerTest {
     }
 
     @Test
-    void unknownShowIs404() {
-        when(service.feedForShow(eq(8L), any())).thenReturn(Optional.empty());
-        assertEquals(404, controller.showFeed(8L).getStatusCode().value());
+    void removedShowIsStillACalendar() {
+        when(service.feedForShow(eq(8L), any())).thenReturn("BEGIN:VCALENDAR");
+        assertEquals(200, controller.showFeed(8L).getStatusCode().value());
+    }
+
+    @Test
+    void nonPositiveIdIs404() {
+        assertEquals(404, controller.showFeed(0L).getStatusCode().value());
     }
 }

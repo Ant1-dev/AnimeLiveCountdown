@@ -80,15 +80,17 @@ public class CalendarFeedService {
     }
 
     /**
-     * The public calendar for one show: its next episode, with an alert at airing time. Empty only
-     * for an unknown show; a known show with nothing upcoming gets a valid calendar with no events,
-     * so subscriptions keep working between seasons.
+     * The public calendar for one show: its next episode, with an alert at airing time. Always a
+     * valid calendar: a show with nothing upcoming, or one the sync has since pruned from media
+     * (finished, and nobody signed in follows it), gets one with no events, so calendars subscribed
+     * to it keep refreshing instead of erroring.
      */
     @Transactional(readOnly = true)
-    public Optional<String> feedForShow(long mediaId, Instant now) {
+    public String feedForShow(long mediaId, Instant now) {
         return mediaRepository.findById(mediaId)
                 .map(m -> writer.write(episodesOf(List.of(m), now), now,
-                        displayTitle(m) + " · Anime Live Countdown", "New episodes of " + displayTitle(m), true));
+                        displayTitle(m) + " · Anime Live Countdown", "New episodes of " + displayTitle(m), true))
+                .orElseGet(() -> writer.write(List.of(), now, "Anime Live Countdown", "New episodes from animelivecountdown.com", true));
     }
 
     List<IcsCalendarWriter.Episode> episodesFor(Long userId, Instant now) {

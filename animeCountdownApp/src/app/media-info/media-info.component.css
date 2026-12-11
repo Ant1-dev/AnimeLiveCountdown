@@ -283,8 +283,20 @@
     display: none;
   }
 
+  /* Long titles stop at 3 lines so the countdown stays on the first screen (the full title is
+     still in the page for search engines and screen readers) */
   .english-title {
     font-size: 1.5rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  /* No cover image: the title takes the full width */
+  .content-body:not(:has(.poster)) .media-info > .title {
+    grid-column: 1 / -1;
   }
 
   .title .share {
@@ -309,9 +321,6 @@
     padding: 5px 10px;
   }
   
-  .english-title {
-    font-size: 1.8rem;
-  }
 }
 .title .share {
   display: inline-block;

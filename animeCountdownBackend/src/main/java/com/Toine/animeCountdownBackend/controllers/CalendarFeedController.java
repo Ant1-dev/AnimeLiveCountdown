@@ -36,16 +36,20 @@ public class CalendarFeedController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    /** One show's calendar for visitors without an account; holds nothing private, so it may be cached. */
+    /**
+     * One show's calendar for visitors without an account. Holds nothing private, so it may be
+     * cached, and it answers even for shows no longer in the schedule so subscriptions don't break.
+     */
     @GetMapping("/api/calendar/anime/{mediaId}.ics")
     public ResponseEntity<String> showFeed(@PathVariable long mediaId) {
-        return calendarFeedService.feedForShow(mediaId, Instant.now())
-                .map(ics -> ResponseEntity.ok()
-                        .contentType(TEXT_CALENDAR)
-                        .cacheControl(CacheControl.maxAge(Duration.ofMinutes(15)).cachePublic())
-                        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"anime-" + mediaId + ".ics\"")
-                        .header("X-Robots-Tag", "noindex")
-                        .body(ics))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        if (mediaId <= 0) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .contentType(TEXT_CALENDAR)
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(15)).cachePublic())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"anime-" + mediaId + ".ics\"")
+                .header("X-Robots-Tag", "noindex")
+                .body(calendarFeedService.feedForShow(mediaId, Instant.now()));
     }
 }

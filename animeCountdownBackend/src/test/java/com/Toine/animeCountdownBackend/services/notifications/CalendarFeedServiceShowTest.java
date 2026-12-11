@@ -47,7 +47,7 @@ class CalendarFeedServiceShowTest {
     @Test
     void upcomingEpisodeIncluded() {
         show(NOW.plus(Duration.ofDays(2)), 10);
-        String ics = service.feedForShow(7L, NOW).orElseThrow();
+        String ics = service.feedForShow(7L, NOW);
         assertTrue(ics.contains("SUMMARY:Frieren - Episode 10"));
         assertTrue(ics.contains("X-WR-CALNAME:Frieren · Anime Live Countdown"));
         assertTrue(ics.contains("X-WR-CALDESC:New episodes of Frieren"));
@@ -58,20 +58,25 @@ class CalendarFeedServiceShowTest {
     @Test
     void airedMoreThanSixHoursAgoDropped() {
         show(NOW.minus(Duration.ofHours(7)), 10);
-        assertFalse(service.feedForShow(7L, NOW).orElseThrow().contains("BEGIN:VEVENT"));
+        assertFalse(service.feedForShow(7L, NOW).contains("BEGIN:VEVENT"));
     }
 
     @Test
     void knownShowWithNothingUpcomingIsEmptyCalendar() {
         show(null, null);
-        String ics = service.feedForShow(7L, NOW).orElseThrow();
+        String ics = service.feedForShow(7L, NOW);
         assertTrue(ics.contains("BEGIN:VCALENDAR"));
         assertFalse(ics.contains("BEGIN:VEVENT"));
     }
 
     @Test
-    void unknownShowIsEmpty() {
+    void removedShowStillGetsAValidEmptyCalendar() {
+        // Finished shows nobody signed in follows are pruned from media; calendars subscribed to
+        // them must keep refreshing instead of erroring
         when(mediaRepository.findById(8L)).thenReturn(Optional.empty());
-        assertTrue(service.feedForShow(8L, NOW).isEmpty());
+        String ics = service.feedForShow(8L, NOW);
+        assertTrue(ics.contains("BEGIN:VCALENDAR"));
+        assertTrue(ics.contains("X-WR-CALNAME:Anime Live Countdown"));
+        assertFalse(ics.contains("BEGIN:VEVENT"));
     }
 }
