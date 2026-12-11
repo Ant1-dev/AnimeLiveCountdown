@@ -1,5 +1,7 @@
 package com.Toine.animeCountdownBackend.services.notifications;
 
+import com.Toine.animeCountdownBackend.repositories.GuestDeviceRepository;
+import com.Toine.animeCountdownBackend.repositories.GuestPushSentRepository;
 import com.Toine.animeCountdownBackend.repositories.NotificationRepository;
 import com.Toine.animeCountdownBackend.repositories.PushSubscriptionRepository;
 import org.slf4j.Logger;
@@ -20,6 +22,9 @@ public class EpisodeReminderJob {
     private static final Logger logger = LoggerFactory.getLogger(EpisodeReminderJob.class);
 
     private final ReminderDispatchService dispatchService;
+    private final GuestReminderDispatchService guestDispatchService;
+    private final GuestPushSentRepository guestPushSentRepository;
+    private final GuestDeviceRepository guestDeviceRepository;
     private final DelayAlertService delayAlertService;
     private final PushSubscriptionRepository subscriptionRepository;
     private final NotificationRepository notificationRepository;
@@ -27,12 +32,18 @@ public class EpisodeReminderJob {
     private final Duration retention;
 
     public EpisodeReminderJob(ReminderDispatchService dispatchService,
+                              GuestReminderDispatchService guestDispatchService,
+                              GuestPushSentRepository guestPushSentRepository,
+                              GuestDeviceRepository guestDeviceRepository,
                               DelayAlertService delayAlertService,
                               PushSubscriptionRepository subscriptionRepository,
                               NotificationRepository notificationRepository,
                               @Value("${app.notifications.enabled:true}") boolean enabled,
                               @Value("${app.notifications.retention:P90D}") Duration retention) {
         this.dispatchService = dispatchService;
+        this.guestDispatchService = guestDispatchService;
+        this.guestPushSentRepository = guestPushSentRepository;
+        this.guestDeviceRepository = guestDeviceRepository;
         this.delayAlertService = delayAlertService;
         this.subscriptionRepository = subscriptionRepository;
         this.notificationRepository = notificationRepository;
@@ -50,6 +61,11 @@ public class EpisodeReminderJob {
             dispatchService.dispatchDue(Instant.now());
         } catch (RuntimeException e) {
             logger.error("Episode reminder run failed", e);
+        }
+        try {
+            guestDispatchService.dispatchDue(Instant.now());
+        } catch (RuntimeException e) {
+            logger.error("Guest episode reminder run failed", e);
         }
     }
 
@@ -73,6 +89,11 @@ public class EpisodeReminderJob {
         Instant now = Instant.now();
         int subscriptions = subscriptionRepository.deleteExpired(now);
         int notifications = notificationRepository.deleteOlderThan(now.minus(retention));
+        int guestDevices = guestDeviceRepository.deleteExpired(now);
+        int guestSent = guestPushSentRepository.deleteOlderThan(now.minus(retention));
+        if (guestDevices > 0 || guestSent > 0) {
+            logger.info("Removed {} expired guest device(s) and {} old guest push record(s)", guestDevices, guestSent);
+        }
         if (subscriptions > 0 || notifications > 0) {
             logger.info("Removed {} expired push subscription(s) and {} old notification(s)", subscriptions, notifications);
         }
