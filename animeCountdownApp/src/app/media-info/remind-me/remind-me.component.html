@@ -12,10 +12,32 @@
     <span>{{ label() }}</span>
   </button>
   <p class="hint">Get an alert for every new episode. No account needed.</p>
-  <mat-menu #calendarMenu="matMenu" xPosition="after">
-    <a mat-menu-item [href]="googleUrl()" target="_blank" rel="noopener" (click)="subscribed('google')">Google Calendar</a>
-    <a mat-menu-item [href]="webcalUrl()" (click)="subscribed('apple_outlook')">Apple or Outlook calendar</a>
-    <button mat-menu-item type="button" (click)="signIn()">Sign in for phone notifications</button>
+  <mat-menu #calendarMenu="matMenu" class="remind-menu" xPosition="before" yPosition="below" [overlapTrigger]="false">
+    <div class="menu-head" role="presentation">
+      <p class="menu-heading">Remind me about Ep {{ episode() }}</p>
+      <p class="menu-sub">Every new episode, straight to you. Free.</p>
+    </div>
+    <a mat-menu-item class="remind-option" [href]="googleUrl()" target="_blank" rel="noopener" (click)="subscribed('google')">
+      <span class="option-icon google"><app-icon name="calendar" [size]="20" /></span>
+      <span class="option-text">
+        <span class="item-title">Google Calendar</span>
+        <span class="item-sub">Adds each episode to your calendar</span>
+      </span>
+    </a>
+    <a mat-menu-item class="remind-option" [href]="webcalUrl()" (click)="subscribed('apple_outlook')">
+      <span class="option-icon apple"><app-icon name="calendar-check" [size]="20" /></span>
+      <span class="option-text">
+        <span class="item-title">Apple or Outlook calendar</span>
+        <span class="item-sub">iPhone, Mac, Outlook and most calendar apps</span>
+      </span>
+    </a>
+    <button mat-menu-item type="button" class="remind-option" (click)="signIn()">
+      <span class="option-icon phone"><app-icon name="smartphone" [size]="20" /></span>
+      <span class="option-text">
+        <span class="item-title">Phone notifications</span>
+        <span class="item-sub">Sign in for push or Discord alerts</span>
+      </span>
+    </button>
   </mat-menu>
   }
 </div>

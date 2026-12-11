@@ -67,11 +67,15 @@ describe('RemindMeComponent', () => {
     button(f)!.click();
     f.detectChanges();
     const items = menuItems();
-    expect(items.map((i) => i.textContent!.trim())).toEqual([
+    expect(items.map((i) => i.querySelector('.item-title')?.textContent?.trim())).toEqual([
       'Google Calendar',
       'Apple or Outlook calendar',
-      'Sign in for phone notifications',
+      'Phone notifications',
     ]);
+    // Styled panel with a heading naming the episode
+    const panel = document.querySelector('.remind-menu')!;
+    expect(panel).not.toBeNull();
+    expect(panel.querySelector('.menu-heading')!.textContent).toContain('Remind me about Ep 10');
     // Tests build with the production environment: api.animelivecountdown.com
     const feed = environment.apiUrl.replace(/^https?:\/\//, '') + 'calendar/anime/5.ics';
     expect(feed).toMatch(/^[a-z0-9.:-]+\/api\/calendar\/anime\/5\.ics$/);
