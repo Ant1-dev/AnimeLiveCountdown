@@ -23,8 +23,9 @@
 
       // Load Google Analytics after the page has loaded and gone idle, so its ~75 KB script doesn't
       // compete with the page itself. Calls made before then queue in dataLayer and are sent once
-      // it loads.
-      window.addEventListener("load", function () {
+      // it loads. Never on a local copy of the site, so testing doesn't count as visits.
+      var localHost = /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/.test(location.hostname);
+      if (!localHost) window.addEventListener("load", function () {
         var loadGa = function () {
           var s = document.createElement("script");
           s.async = true;
